@@ -73,3 +73,17 @@ NODE_PATH=/tmp/eventshield-browser/node_modules CHROME_BIN="$(command -v google-
 ```
 
 The local live checks called GET /api/workspace for reference, events, trader, positions and analysis, and POST /api/prepare for the unfunded first leg. Raw and abbreviated responses are retained under `docs/evidence/day3-*`. Day 4 remains gated on review, wallet-specific funding evidence, execution integration and explicit authorization.
+
+## Designated wallet inspection
+
+At confirmed slot 476698480 the configured RPC returned 0 lamports for public wallet
+`4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a`. A separate confirmed query
+for classic mainnet USDC accounts owned by that address returned an empty array.
+Trader registration, exact initialization rent, closure reserve and all-in cost remain unresolved.
+The $20 ceiling has not been established as sufficient.
+
+Reproduce the two reads from WSL with the existing server-side RPC configuration:
+
+```bash
+DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-file=.env.local --import tsx scripts/day4-wallet-read.ts
+```
