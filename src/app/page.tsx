@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getWallets } from '@wallet-standard/app'
-import { walletBrowserUrl, type WalletName } from './wallet-link'
+import { walletBrowserUrl } from './wallet-link'
 
 type Wallet = ReturnType<ReturnType<typeof getWallets>['get']>[number]
 type Account = { address: string }
@@ -10,7 +10,11 @@ type Connect = { connect(): Promise<{ accounts: readonly Account[] }> }
 type Disconnect = { disconnect(): Promise<void> }
 type Events = { on(event: 'change', listener: (change: { accounts?: readonly Account[] }) => void): () => void }
 
+let registered = false
+
 export default function Page() {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [menu,setMenu] = useState(false)
   const [wallets, setWallets] = useState<readonly Wallet[]>([])
   const [mobile, setMobile] = useState(false)
   const [active, setActive] = useState<Wallet | null>(null)
@@ -20,7 +24,14 @@ export default function Page() {
 
   useEffect(() => {
     const registry = getWallets()
-    const refresh = () => setWallets(registry.get())
+    const refresh = () => setWallets(registry.get().filter(w => w.chains.includes('solana:mainnet') && !!w.features['standard:connect']))
+    if (/Android/i.test(navigator.userAgent) && !registered) {
+      import('@solana-mobile/wallet-standard-mobile').then(({registerMwa}) => {
+        if (registered) return
+        registerMwa({appIdentity:{name:'EventShield',uri:location.origin,icon:'/wallet-icon.svg'},chains:['solana:mainnet']})
+        registered = true
+      }).catch(() => setMessage('Mobile wallet adapter unavailable. Choose an available wallet below.'))
+    }
     refresh()
     setMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
@@ -39,13 +50,8 @@ export default function Page() {
     })
   }, [active])
 
-  async function connect(name: WalletName, wallet?: Wallet) {
+  async function connect(wallet: Wallet) {
     setMessage('')
-    if (!wallet) {
-      if (mobile) window.location.assign(walletBrowserUrl(name, new URL(window.location.href)))
-      else setMessage('Enable the ' + name + ' extension in this browser, then try again.')
-      return
-    }
     setBusy(true)
     try {
       const feature = wallet.features['standard:connect'] as Connect
@@ -53,6 +59,8 @@ export default function Page() {
       if (!accounts[0]) throw Error('The wallet did not share an account.')
       setAddress(accounts[0].address)
       setActive(wallet)
+      setMenu(false)
+      dialog.current?.close()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Connection was cancelled.')
     } finally { setBusy(false) }
@@ -76,18 +84,29 @@ export default function Page() {
     <h1>EventShield</h1>
     <p>Day 1 wallet connectivity</p>
     {active ? <>
-      <p role="status">Connected to {active.name}<br/><code style={{ overflowWrap: 'anywhere' }}>{address}</code></p>
-      <button disabled={busy} onClick={disconnect}>Disconnect</button>
-    </> : <>
-      {(['Phantom', 'Solflare'] as const).map(name => {
-        const wallet = wallets.find(w => w.name.toLowerCase() === name.toLowerCase() &&
-          w.chains.includes('solana:mainnet') && !!w.features['standard:connect'])
-        return <button key={name} disabled={busy} onClick={() => connect(name, wallet)}>
-          {mobile && !wallet ? 'Open in ' : 'Connect '}{name}
-        </button>
-      })}
-      <p role="status">{busy ? 'Connecting…' : 'Disconnected'}</p>
-    </>}
-    {message && <p role="alert">{message}</p>}
+      <button aria-expanded={menu} title={address} onClick={()=>setMenu(!menu)}>{address.slice(0,4)}…{address.slice(-4)} ▾</button>
+      {menu && <div><button onClick={async()=>{
+        try { await navigator.clipboard.writeText(address); setMessage('Address copied'); setMenu(false) }
+        catch { setMessage('Copy this address: '+address) }
+      }}>Copy Address</button><button disabled={busy} onClick={disconnect}>Disconnect</button></div>}
+    </> : <button disabled={busy} onClick={()=>{
+      setMessage('')
+      const only = wallets[0]
+      if (mobile && wallets.length===1 && !/mobile wallet adapter|mobile wallet protocol/i.test(only.name)) void connect(only)
+      else dialog.current?.showModal()
+    }}>{busy?'Connecting…':'Connect Wallet'}</button>}
+    <dialog ref={dialog} aria-labelledby="picker-title">
+      <h2 id="picker-title">Choose a wallet</h2>
+      {wallets.map((w,i)=><p key={w.name+i}><button disabled={busy} onClick={()=>connect(w)}>
+        <img src={w.icon} width="24" height="24" alt="" /> {w.name}
+      </button></p>)}
+      {!wallets.length && (['Phantom','Solflare'] as const).map(name=><p key={name}>
+        <a href={mobile ? walletBrowserUrl(name,new URL(window.location.href)) : name==='Phantom'?'https://phantom.com/download':'https://www.solflare.com/download/'}>
+          {mobile?'Open in':'Install'} {name}
+        </a></p>)}
+      <button onClick={()=>dialog.current?.close()}>Close</button>
+      {message && <p role="status">{message}</p>}
+    </dialog>
+    {message && !dialog.current?.open && <p role="status">{message}</p>}
   </main>
 }
