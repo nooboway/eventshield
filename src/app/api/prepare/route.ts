@@ -5,8 +5,8 @@ import {analysis} from '../../../product/analysis'
 import {inspect} from '../../../transactions/inspect'
 export async function POST(req:Request){
  try{
-  const url=new URL(req.url)
-  if(req.headers.get('origin')!==url.origin)return Response.json({error:'Same-origin preparation required'},{status:403})
+  const origin=req.headers.get('origin')
+  if(!origin||new URL(origin).host!==req.headers.get('host'))return Response.json({error:'Same-origin preparation required'},{status:403})
   const country=req.headers.get('x-vercel-ip-country')
   if(process.env.VERCEL&&(!country||['US','KR'].includes(country)))return Response.json({error:'Regional restriction'},{status:403})
   const b=await req.json(),owner=new PublicKey(b.owner).toBase58()
@@ -40,4 +40,5 @@ export async function POST(req:Request){
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
