@@ -1,6 +1,6 @@
 import type {ApprovedIntent,SigningPorts} from './signing'
 export type RecoveryRecord={
-  owner:string;network:'solana:mainnet';market:string;order:string;messageId:string
+  association?:ApprovedIntent['association'];owner:string;network:'solana:mainnet';market:string;order:string;messageId:string
   submission:'rpc'|'venue';state:'intent'|'signed'|'unknown'|'submitted';signatureHex?:string;updatedAt:number
 }
 const prefix=(owner:string)=>'eventshield:execution:v1:solana:mainnet:'+owner+':'
@@ -9,7 +9,7 @@ export function recoveryStore(storage:Storage){
    const key=prefix(intent.owner)+intent.messageId
    if(state==='intent'&&storage.getItem(key)!==null)throw Error('Existing intent requires reconciliation')
    const record:RecoveryRecord={owner:intent.owner,network:'solana:mainnet',market:intent.market,order:intent.order,
-     submission:intent.submission,messageId:intent.messageId,state,updatedAt:Date.now(),
+     association:intent.association,submission:intent.submission,messageId:intent.messageId,state,updatedAt:Date.now(),
      signatureHex:signature&&Array.from(signature,b=>b.toString(16).padStart(2,'0')).join('')}
    const json=JSON.stringify(record)
    storage.setItem(key,json)
@@ -28,3 +28,4 @@ export function recoveryStore(storage:Storage){
  }
  return {persist,list}
 }
+

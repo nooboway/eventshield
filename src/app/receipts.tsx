@@ -3,19 +3,37 @@ import {useEffect,useState} from 'react'
 import {recoveryStore,type RecoveryRecord} from '../product/receipts'
 function OrderEvidence({record}:{record:RecoveryRecord}){
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
+ const [reserve,setReserve]=useState(''),[terminal,setTerminal]=useState(false)
+ async function inspectPerp(){
+   setBusy(true)
+   try{
+     const a=record.association
+     const res=await fetch('/api/prepare-perp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+       ...a?.strategy,owner:record.owner,position:a?.position,order:record.order,market:record.market,workflow:a?.workflow,reserve
+     })})
+     setStatus(JSON.stringify(await res.json(),null,2))
+   }catch{setStatus('Second-leg inspection unavailable')}
+   finally{setBusy(false)}
+ }
  async function refresh(){
    setBusy(true)
    try{
      const query=new URLSearchParams({order:record.order})
+     if(record.association){
+       query.set('owner',record.owner);query.set('position',record.association.position);query.set('market',record.market)
+       query.set('side',record.association.isYes?'YES':'NO')
+       if(record.association.subaccount!==null)query.set('subaccount',String(record.association.subaccount))
+     }
      if(record.signatureHex)query.set('signature',record.signatureHex)
      const res=await fetch('/api/reconcile?'+query,{cache:'no-store'})
      const body=await res.json()
-     setStatus(res.ok?JSON.stringify({confirmation:body.confirmation,venue:body.venue??'unavailable'},null,2):body.error)
+     setTerminal(res.ok&&!!body.association?.fill&&['confirmed','finalized'].includes(body.confirmation))
+     setStatus(res.ok?JSON.stringify({confirmation:body.confirmation,venue:body.venue??'unavailable',association:body.association},null,2):body.error)
    }catch{setStatus('Unable to reconcile. Submission outcome remains unknown.')}
    finally{setBusy(false)}
  }
  return <details><summary>{record.market} · {record.state}</summary><p>Order {record.order}</p>
- <button className="secondary" disabled={busy} onClick={refresh}>Check chain and keeper</button><pre role="status">{status}</pre></details>
+ <button className="secondary" disabled={busy} onClick={refresh}>Check chain and keeper</button><pre role="status">{status}</pre>{terminal&&record.association?.strategy&&<><label>Recovery reserve (USD)<input value={reserve} onChange={e=>setReserve(e.target.value)}/></label><button disabled={busy||!reserve} onClick={inspectPerp}>Inspect resized Phoenix leg</button></>}</details>
 }
 export function WalletReceipts({owner}:{owner:string}){
  const [snapshot,set]=useState<{owner:string;records:RecoveryRecord[];error?:string}>()
@@ -30,4 +48,6 @@ export function WalletReceipts({owner}:{owner:string}){
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>
  {snapshot.records.map(r=><OrderEvidence key={r.owner+r.messageId} record={r}/>)}</section>
 }
+
+
 

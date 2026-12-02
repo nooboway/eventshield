@@ -4,6 +4,9 @@ import {phoenix} from '../../../venues/phoenix'
 import {analysis} from '../../../product/analysis'
 import {inspectForReview} from '../../../transactions/review'
 import {readRpc} from '../../../rpc/read'
+import {keepVerifiedApproval,messageDigest} from '../../../transactions/submission'
+import {VersionedTransaction} from '@solana/web3.js'
+import {inspectBuyEffects} from '../../../transactions/buy-effects'
 import {compareBuyTerms,type BuyTerms} from '../../../transactions/buy-terms'
 import {decimal} from '../../../risk/engine'
 export async function POST(req:Request){
@@ -35,19 +38,43 @@ export async function POST(req:Request){
    terms={owner,marketId:a.market.marketId,isYes:a.side==='YES',deposit:a.plan.cost,budget:decimal(String(b.budget))}
    build=await jupiter.buy(owner,a.market.marketId,a.side==='YES',a.plan.cost)
   }else if(b.action==='sell'||b.action==='claim'){
-   const held=await jupiter.positions(owner) as {data:{positionPubkey:string;claimable:boolean}[]}
-   const position=held.data.find(p=>p.positionPubkey===b.position)
+   const held=await jupiter.positions(owner) as {data:{pubkey?:string;positionPubkey?:string;ownerPubkey:string;claimable:boolean}[]}
+   const position=held.data.find(p=>p.ownerPubkey===owner&&(p.pubkey??p.positionPubkey)===b.position)
    if(!position||b.action==='claim'&&position.claimable!==true)throw Error('Position missing or not claimable')
-   build=b.action==='sell'?await jupiter.sell(owner,position.positionPubkey):await jupiter.claim(owner,position.positionPubkey)
+   build=b.action==='sell'?await jupiter.sell(owner,new PublicKey(b.position).toBase58()):await jupiter.claim(owner,new PublicKey(b.position).toBase58())
   }else throw Error('Unknown operation')
   if(!build.transaction)throw Error('Venue returned no unsigned transaction')
   const wire=build.transaction
   const expected=terms
-  const details=await readRpc(async c=>({...await inspectForReview(c,wire,owner),quote:expected?compareBuyTerms(build,expected,await c.getBlockHeight('confirmed')):null}))
+  const details=await readRpc(async c=>{
+    const review=await inspectForReview(c,wire,owner)
+    const quote=expected?compareBuyTerms(build,expected,await c.getBlockHeight('confirmed')):null
+    const fee=await c.getFeeForMessage(VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')
+    // A venue-supplied destination by itself cannot establish escrow ownership.
+    const finances=expected?inspectBuyEffects(review,expected,undefined,fee.value):null
+    return {...review,quote,finances}
+  })
   if(!details.requiredSigners.includes(owner))throw Error('Owner is not a required signer')
-  return Response.json({stage:'transaction prepared',asOf:Date.now(),details},{headers:{'cache-control':'no-store'}})
+  let approval=null
+  if(expected&&details.quote&&details.finances){
+    const expires=Date.now()+10000
+    const digest=messageDigest(VersionedTransaction.deserialize(Buffer.from(wire,'base64')))
+    const submission=build.execution?.context!==undefined?'venue':'rpc'
+    const review=keepVerifiedApproval({owner,digest,expires,lastValidHeight:Number(details.quote.lastValidBlockHeight),
+      source:submission==='venue'?'jupiter':'rpc',context:build.execution?.context},
+      [...details.quote.reasons,...details.finances.reasons,
+       // Account-specific exit reserve and fill-adjusted suitability must be proven before release.
+       'Funded strategy and recovery reserve verification pending'])
+    if(review)approval={association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
+  }
+  return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
+
+
+
+
 
 
 

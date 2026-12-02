@@ -10,6 +10,8 @@ type Connect = { connect(): Promise<{ accounts: readonly Account[] }> }
 type Disconnect = { disconnect(): Promise<void> }
 type Events = { on(event: 'change', listener: (change: { accounts?: readonly Account[] }) => void): () => void }
 
+let selectedWallet:Wallet|null=null
+export const executionWallet=()=>selectedWallet
 let registered = false
 
 export default function Wallet({onAccount}:{onAccount:(address:string)=>void}) {
@@ -50,6 +52,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}) {
     })
   }, [active])
 
+  useEffect(()=>{selectedWallet=active;return ()=>{selectedWallet=null}},[active,address])
   useEffect(()=>onAccount(address),[address,onAccount])
 
   async function connect(wallet: Wallet) {
@@ -112,5 +115,6 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}) {
     {message && !dialog.current?.open && <p role="status">{message}</p>}
   </div>
 }
+
 
 

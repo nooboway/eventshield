@@ -1,3 +1,5 @@
+import {verifiedFill} from '../../../product/fill'
+import {phoenix} from '../../../venues/phoenix'
 import {PublicKey} from '@solana/web3.js'
 import {request} from '../../../venues/jupiter'
 import {readRpc} from '../../../rpc/read'
@@ -21,8 +23,27 @@ export async function GET(req:Request){
      sig?readRpc(async c=>(await c.getSignatureStatuses([signatureBase58(sig)],{searchTransactionHistory:true})).value[0]):null,
      request('/orders/status/'+order)
    ])
+   let association:unknown=null
+   if(query.has('owner')&&query.has('position')){
+     const owner=new PublicKey(query.get('owner')!).toBase58()
+     const position=new PublicKey(query.get('position')!).toBase58()
+     const market=query.get('market')??''
+     const [holdings,trader,history]=await Promise.all([
+       request<{data:Record<string,unknown>[]}>('/positions?'+new URLSearchParams({ownerPubkey:owner,marketId:market})),
+       phoenix().trader(owner),request<{data:Record<string,unknown>[];pagination:{hasNext:boolean}}>(`/history?ownerPubkey=${owner}`)
+     ])
+     const event=holdings.data.find(p=>(p.pubkey??p.positionPubkey)===position&&p.ownerPubkey===owner&&p.marketId===market&&p.isYes===(query.get('side')==='YES'))
+     const sub=query.get('subaccount')
+     const perp=sub!==null&&/^\d+$/.test(sub)?trader.snapshot.subaccounts.find(s=>s.subaccountIndex===Number(sub))?.positions?.find(p=>p.symbol==='BTC'):null
+     const status=venue.status==='fulfilled'?(venue.value as {status?:string}|null)?.status:null
+     const fill=verifiedFill({order,position,owner,market,isYes:query.get('side')==='YES'},status,history,event)
+     association={fill,currentEvent:event??null,currentPerp:perp??null,phoenixSlot:trader.slot,
+       relation:!event?'event holding unavailable':!perp?'no matched perpetuals exposure':'both holdings observed; order-specific attribution requires reconciliation'}
+   }
    const evidence=chain.status==='fulfilled'?chain.value:null
    const confirmation=!evidence?'unknown':evidence.err?'failed':evidence.confirmationStatus??'unknown'
-   return Response.json({order,confirmation,venue:venue.status==='fulfilled'?venue.value:null,asOf:Date.now()},{headers:{'cache-control':'no-store'}})
+   return Response.json({order,confirmation,association,venue:venue.status==='fulfilled'?venue.value:null,asOf:Date.now()},{headers:{'cache-control':'no-store'}})
  }catch{return Response.json({error:'Invalid recovery identifiers'},{status:400})}
 }
+
+

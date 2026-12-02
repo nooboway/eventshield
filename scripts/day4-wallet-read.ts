@@ -1,3 +1,4 @@
+import {phoenix} from '../src/venues/phoenix'
 import { Connection, PublicKey } from '@solana/web3.js'
 
 const address = process.env.DAY4_TEST_WALLET_PUBKEY
@@ -13,8 +14,17 @@ async function inspect() {
   ])
   const microUsdc = accounts.value.reduce((sum, row) =>
     sum + BigInt(row.account.data.parsed.info.tokenAmount.amount), 0n)
+  const venue=phoenix()
+  const [trader,registration,tokenRent,sampleTraderRent]=await Promise.all([
+    venue.trader(owner.toBase58()),venue.register(owner.toBase58()),
+    rpc.getMinimumBalanceForRentExemption(165),rpc.getMinimumBalanceForRentExemption(5360)
+  ])
+  const registrationAccounts=await rpc.getMultipleAccountsInfoAndContext(registration.accounts.map(a=>new PublicKey(a.address)))
   console.log(JSON.stringify({ owner: owner.toBase58(), solSlot: sol.context.slot,
-    lamports: sol.value, usdcSlot: accounts.context.slot, usdcAccounts: accounts.value.length,
+    subaccounts:trader.snapshot.subaccounts.length, registrationSlot:registrationAccounts.context.slot,
+    registrationAccounts:registration.accounts.map((a,i)=>({address:a.address,role:a.role,exists:!!registrationAccounts.value[i]})),
+    tokenRent,sampleTraderRent,closureReserve:null,lamports: sol.value, usdcSlot: accounts.context.slot, usdcAccounts: accounts.value.length,
     microUsdc: microUsdc.toString() }))
 }
 inspect().catch(() => { console.error('RPC account inspection unavailable'); process.exitCode = 1 })
+
