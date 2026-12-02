@@ -44,7 +44,7 @@ export default function Page(){
  const nav=(v:typeof tab)=>{T(v);location.hash=v.toLowerCase()}
  useEffect(()=>{const sync=()=>{const t=tabs.find(x=>x.toLowerCase()===location.hash.slice(1));if(t)T(t)};sync();window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
  const label=mode==='Simulate'?'Simulated exposure':mode==='Inspect trader'?'Read-only inspection':'Connected wallet'
- const status=a?.result.suitable?'Suitable (Indicative)':plan?.excessive?'Overhedged · venue minimum':a?'Conditional analysis only':estimate.error??'Awaiting market data'
+ const status=a?.result.suitable?'Suitable (Indicative)':plan?.excessive?'Overhedged · venue minimum':a?.history?.state==='prior_touch_verified'?'Unsuitable · qualifying touch already occurred':a?'Conditional analysis only':estimate.error??'Awaiting market data'
  function field(name:string,v:string,set:(v:string)=>void){return <label>{name}<input type="number" min="0" step="any" value={v} onChange={e=>set(e.target.value)}/></label>}
  const chart=(rows:Row[])=> <Chart rows={rows}/>
  return <><header><a className="brand" href="#portfolio"><img src="/wallet-icon.svg" alt=""/>EventShield</a><span className="headerline">Solana workspace</span><Wallet onAccount={O}/></header>
@@ -66,6 +66,7 @@ export default function Page(){
  {tab==='Activity'&&<section><h2>Wallet positions</h2><p>{owner?positions.error??(positions.data?positions.data.data.length+' prediction positions':'Refreshing venue positions…'):'Connect a wallet to read current venue positions.'}</p>{positions.data?.data.map((v,i)=><details key={i}><summary>{String(v.marketId??'Event position')}</summary><p>Position {String(v.positionPubkey??'unavailable')} · Value {usd(v.valueUsd as string)} · Claimable {String(v.claimable??'unknown')}</p><Prepare key={owner+String(v.positionPubkey)} label="Inspect unsigned sale" payload={{owner,position:v.positionPubkey,action:'sell'}}/>{v.claimable===true&&<Prepare label="Inspect unsigned claim" payload={{owner,position:v.positionPubkey,action:'claim'}}/>}</details>)}<p>Order confirmation and actual acquired exposure are tracked separately. No confirmed EventShield fills in this session.</p><Recovery/></section>}
  <footer>EventShield <span>Non-custodial · Read-only workspace</span></footer></main></div></>
 }
+
 
 
 

@@ -28,7 +28,8 @@ export async function GET(req:Request){
     const marked=sub.margin?.positions[row.symbol]?.positionValue?.ui
     const lots=BigInt(row.basePositionLots)
     if(!market||!marked||!lots)continue
-    const e=market.baseLotsDecimals,price=e>=0?decimal(marked)*10n**BigInt(e)/lots:decimal(marked)/(lots*10n**BigInt(-e))
+    let amount:bigint;try{amount=decimal(marked)}catch{continue}
+    const e=market.baseLotsDecimals,price=e>=0?amount*10n**BigInt(e)/lots:amount/(lots*10n**BigInt(-e))
     if(price>0n)metadata.set(row.symbol,{exponent:e,reference:price})
    }
   }
@@ -37,4 +38,5 @@ export async function GET(req:Request){
  return new Response(JSON.stringify(data,(_,v)=>typeof v==='bigint'?String(v):v),{headers:{'content-type':'application/json','cache-control':'no-store'}})
  }catch(e){return Response.json({error:e instanceof Error?e.message.replace(/https?:\/\/\S+/g,'[upstream]'):'Upstream unavailable'},{status:502})}
 }
+
 

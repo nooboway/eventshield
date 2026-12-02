@@ -13,8 +13,15 @@ export interface PredictionVenueAdapter {
 export const base='https://api.jup.ag/prediction/v1'
 export async function request<T>(path:string,method='GET',payload?:object):Promise<T>{
   const key=process.env.JUPITER_API_KEY
-  const res=await fetch(base+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),
+  const send=()=>fetch(base+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),
     headers:{'content-type':'application/json',...(key?{'x-api-key':key}:{})},body:JSON.stringify(payload)})
+  let res=await send()
+  if(method==='GET'&&res.status===429){
+    const retry=res.headers.get('retry-after')
+    const seconds=retry===null?1:Number(retry)
+    const ms=Number.isFinite(seconds)?seconds*1000:Date.parse(retry!)-Date.now()
+    if(ms>=0&&ms<=3000){await new Promise(resolve=>setTimeout(resolve,ms));res=await send()}
+  }
   const raw=await res.text()
   if(!res.ok) throw Error(method+' '+path+' HTTP '+res.status+' '+raw)
   return parse(raw,undefined,(lexeme:string)=>lexeme) as T
@@ -28,5 +35,6 @@ export const jupiter:PredictionVenueAdapter={
   sell:(owner,position)=>request('/positions/'+id(position),'DELETE',{ownerPubkey:owner}),
   claim:(owner,position)=>request('/positions/'+id(position)+'/claim','POST',{ownerPubkey:owner})
 }
+
 
 

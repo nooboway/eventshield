@@ -9,8 +9,10 @@ export function portfolio(state:Snapshot,markets:ReadonlyMap<string,{exponent:nu
     positionsAvailable:Array.isArray(s.positions),positions:(s.positions??[]).map(row=>{
       const m=markets.get(row.symbol)
       if(!m)return {source:row,normalized:null}
+      let entry:bigint|null=null
+      if(row.entryPriceUsd){try{entry=decimal(row.entryPriceUsd)}catch{/* Exact source remains available when finer than micro-USD. */}}
       const p:Exposure={asset:row.symbol,lots:BigInt(row.basePositionLots),exponent:m.exponent,reference:m.reference,
-        entry:row.entryPriceUsd?decimal(row.entryPriceUsd):null,liquidation:null}
+        entry,liquidation:null}
       return {source:row,normalized:{...p,...exposure(p)}}
     })
   }))
@@ -24,5 +26,6 @@ export function frontier<T extends Alternative>(options:readonly T[]){
     b.residuals.every((r,i)=>r<=a.residuals[i])&&
     (b.costWithFees<a.costWithFees||b.residuals.some((r,i)=>r<a.residuals[i]))))
 }
+
 
 
