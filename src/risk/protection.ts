@@ -14,6 +14,7 @@ export function protectionEstimate(input:{
   return {quality, horizon,bookKind:book.kind,fee:{kind:'assumed' as const,value:limits.feeBps,asOf:now},
     indicative:plan?{kind:book.kind,value:plan,asOf:book.asOf}:unavailable(quality.reasons.join('; ')),
     executable:unavailable('No executable venue quote'),actual:unavailable('No confirmed fill'),
-    suitable:book.kind==='indicative'&&quality.eligibility==='reported tradable'&&quality.eligible&&plan?.suitable===true,
+    suitable:book.kind==='indicative'&&(quality.eligibility==='reported tradable'||(market.tradable===undefined&&market.marketId.startsWith('POLY-')))&&quality.eligible&&plan?.suitable===true,
     settlement:horizon.cashAvailable===null?unavailable('Settlement availability unknown'):{kind:'assumed' as const,value:horizon.cashAvailable,asOf:now}}
 }
+

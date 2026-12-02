@@ -1,0 +1,27 @@
+[
+  {
+    "name": "touch and stay",
+    "combined": "1094",
+    "perp": "-4877000"
+  },
+  {
+    "name": "touch then recover",
+    "combined": "4878094",
+    "perp": "0"
+  },
+  {
+    "name": "decline",
+    "combined": "-9058906",
+    "perp": "-3877000"
+  },
+  {
+    "name": "deep loss",
+    "combined": "-9998906",
+    "perp": "-14877000"
+  },
+  {
+    "name": "appreciation",
+    "combined": "4941094",
+    "perp": "10123000"
+  }
+]
