@@ -1,0 +1,1 @@
+{"error":"POST /orders HTTP 400 {\"type\":\"invalid_request_error\",\"message\":\"Insufficient funds\",\"code\":\"INSUFFICIENT_FUNDS\",\"request_id\":\"506a5a6f-9997-4d52-bf79-2336370c2d33\"}"}
