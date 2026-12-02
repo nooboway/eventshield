@@ -15,12 +15,14 @@ export function portfolio(state:Snapshot,markets:ReadonlyMap<string,{exponent:nu
     })
   }))
 }
-export interface Alternative { id:string; basisGroup:string; costWithFees:bigint; residuals:readonly bigint[] }
+export interface Alternative { suitable?:boolean; horizon?:import("./resolution").Horizon; id:string; basisGroup:string; costWithFees:bigint; residuals:readonly bigint[] }
 // Compare only identical scenario vectors, settlement assumptions and protection windows.
 export function frontier<T extends Alternative>(options:readonly T[]){
-  return options.filter(a=>!options.some(b=>b!==a&&a.basisGroup===b.basisGroup&&
+  const candidates=options.filter(x=>x.suitable!==false)
+  return candidates.filter(a=>!candidates.some(b=>b!==a&&a.basisGroup===b.basisGroup&&JSON.stringify(a.horizon)===JSON.stringify(b.horizon)&&
     a.residuals.length===b.residuals.length&&b.costWithFees<=a.costWithFees&&
     b.residuals.every((r,i)=>r<=a.residuals[i])&&
     (b.costWithFees<a.costWithFees||b.residuals.some((r,i)=>r<a.residuals[i]))))
 }
+
 

@@ -1,3 +1,4 @@
+import {parseRule,protectiveSide,horizonIssues,type Horizon,type Side} from './resolution'
 // USD, prices and contracts use millionths. Base quantities retain native lot precision.
 export const M = 1_000_000n
 const abs = (x: bigint) => x < 0n ? -x : x
@@ -36,7 +37,7 @@ export function asks(oppositeBids:readonly string[][],unit:"cents"|"dollars"="ce
     return {ask,size}
   }).filter(l=>l.size>0n).sort((a,b)=>Number(a.ask-b.ask))
 }
-export function assess(m:Market,p:Exposure,levels:Level[],now:number,end:number,observed:number){
+export function assess(m:Market,p:Exposure,levels:Level[],now:number,end:number,observed:number,horizon?:Horizon,bookSide:Side="YES"){
   const reasons:string[]=[]
   const open=Number(m.openTime),close=Number(m.closeTime)
   if(m.status!=='open'||m.result!==null||m.tradable===false||!open||!close||!(open<=now&&now<close))reasons.push('Unavailable child market')
@@ -44,18 +45,20 @@ export function assess(m:Market,p:Exposure,levels:Level[],now:number,end:number,
   if(!(observed<=now&&now-observed<=30))reasons.push('Stale or unknown book')
   if(!(end>now&&end<=close))reasons.push('Protection horizon exceeds window')
   const rule=m.rulesPrimary??''
-  const pair=rule.match(/any Binance 1 minute candle for [^(]+\(([A-Z0-9]+)\/USDT\)/)
-  const title=m.title.match(/^([↓↑])\s*\$?([\d,]+(?:\.\d+)?)$/)
-  const down=title?.[1]==='↓'
-  const direction=down?/final "Low" price equal to or lower than/:/final "High" price equal to or higher than/
-  const direct=!!pair&&pair[1]===p.asset
-  const relation=direct?'direct':/Federal Open Market Committee/.test(rule)?'indirect':'unsupported'
-  if(!direct || !title || !direction.test(rule)||m.rulesSecondary?.trim())reasons.push(relation==='indirect'?'Explicit conditional asset-price assumption required':'Unverified resolution mapping')
-  if(!p.lots||(p.lots>0n)!==down)reasons.push('YES does not protect this direction')
-  const threshold=title?decimal(title[2].replaceAll(',','')):null
-  if(threshold!==null && (down?threshold>=p.reference:threshold<=p.reference))reasons.push('Threshold outside adverse direction')
-  return {eligible:!reasons.length,reasons,relation,threshold,side:'YES' as const,rules:rule,
-    basis:{asset:direct?'same underlying':'unverified',reference:'Binance spot and Phoenix reference can diverge',temporal:{open,close,end},resolution:direction.test(rule)?'one-minute candle touch':'unverified',settlement:'Claimable proceeds may arrive after perp loss'},
+  const parsed=parseRule(m),threshold=parsed?.threshold??null,down=p.lots>0n
+  const relation=parsed?.asset===p.asset?'direct':/Federal Open Market Committee/.test(rule)?'indirect':'unsupported'
+  const side=parsed?protectiveSide(parsed,p):null
+  if(!parsed||!side)reasons.push('Unsupported resolution or wrong direction')
+  if(side!==bookSide)reasons.push('Book does not price the selected outcome')
+  if(!horizon)reasons.push('Contract observation window and pre-acquisition history unverified')
+  else if(parsed){
+    reasons.push(...horizonIssues(parsed,horizon))
+    if(horizon.expiry!==close||horizon.acquired!==now||horizon.protectEnd!==end)reasons.push('Inconsistent assessment horizon')
+  }
+  return {eligible:!reasons.length,reasons,relation,threshold,side,rules:rule,parsed,
+    eligibility:m.tradable===undefined?'unresolved':m.tradable?'reported tradable':'unavailable',
+    warnings:[...(horizon&&end<horizon.observationEnd?['Prediction exposure remains after protection period']:[]),'Settlement cash is unavailable until verified'],
+    basis:{asset:relation,reference:'Binance spot and Phoenix reference can diverge',temporal:horizon??null,resolution:parsed?.kind??'unverified',settlement:horizon?.cashAvailable??null},
     liquidation:p.liquidation===null?'indeterminate':threshold!==null&&(down?p.liquidation>=threshold:p.liquidation<=threshold)?'liquidation can precede threshold':'venue reference supplied'}
 }
 export interface Sizing {budget:bigint; targetBps:bigint; loss:bigint; minOrder:bigint; maxOrder:bigint|null; feeBps:bigint}
@@ -78,7 +81,10 @@ export function size(levels:Level[],s:Sizing){
     if(contracts-cost-fee(cost)>=target && cost>=s.minOrder)break
   }
   if(cost<s.minOrder){cost=0n;contracts=0n;last=0n}
-  return {contracts,cost,fees:fee(cost),estimatedCoverageBps:(contracts-cost-fee(cost))*10000n/s.loss,targetBps:s.targetBps,highPremium:last>M/2n,impactMicroUsd:last&&last-levels[0].ask,quotedCoverage:null,actualCoverage:null}
+  const excess=contracts-cost-fee(cost)-target
+  // One contract increment is the largest unavoidable sizing overshoot.
+  const excessive=excess>=10000n
+  return {evidence:'indicative' as const,feeEvidence:'assumed' as const,desiredNetPayout:target,excessNetPayout:excess>0n?excess:0n,excessive,suitable:contracts>0n&&!excessive,warning:excessive?'Minimum acquisition exceeds requested protection':null,contracts,cost,fees:fee(cost),estimatedCoverageBps:(contracts-cost-fee(cost))*10000n/s.loss,targetBps:s.targetBps,highPremium:last>M/2n,impactMicroUsd:last&&last-levels[0].ask,quotedCoverage:null,actualCoverage:null}
 }
 export function scenario(p:Exposure,exit:bigint,fill:Fill,won:boolean|null,assumption:string){
   if(exit<=0n||fill.contracts<0n||fill.cost<0n||fill.fees<0n)throw Error('Invalid scenario')
@@ -90,5 +96,6 @@ export function touch(down:boolean,threshold:bigint,oracleExtreme:bigint|null,wi
   if(oracleExtreme===null)return null
   return (down?oracleExtreme<=threshold:oracleExtreme>=threshold)?true:windowComplete?false:null
 }
+
 
 
