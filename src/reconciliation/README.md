@@ -1,0 +1,2 @@
+Persist the intended wallet, markets, deadlines, quote, expected amount, transaction identity and last reconciled slot locally before each wallet prompt. On reload, query signature status and venue orders and positions for that wallet. A timeout is ambiguous. Never retry an economic action until its previous outcome is known. Local state is a recovery hint, and chain and venue state determine actual exposure.
+
