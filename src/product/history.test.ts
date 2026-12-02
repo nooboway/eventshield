@@ -19,3 +19,6 @@ it('covers both partial days and interior daily candles',async()=>{
 it('converts the exact winter ET start and inclusive final minute',()=>{
  expect(observationWindow('between November 24, 2025, 14:00 and December 31, 2026, 23:59 in the ET timezone')).toEqual({start:Date.parse('2025-11-24T19:00Z'),end:Date.parse('2027-01-01T05:00Z')})
 })
+
+it('does not treat upstream failure as absence',async()=>{const r=await verifyHistory(0,m,1n,true,async()=>{throw Error('429')});expect(r.state).toBe('unknown');expect(r.complete).toBe(false)})
+

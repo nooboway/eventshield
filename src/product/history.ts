@@ -34,7 +34,8 @@ export async function verifyHistory(start:number,cutoff:number,threshold:bigint,
    for(const row of rows){
     if(row[0]!==from||row[6]!==from+step-1)throw Error('Candle time discontinuity')
     const high=decimal(row[2],8),low=decimal(row[3],8)
-    if(low<=0n||high<low)throw Error('Invalid candle range')
+    const opening=decimal(row[1],8),closing=decimal(row[4],8)
+    if(low<=0n||high<low||opening<low||opening>high||closing<low||closing>high)throw Error('Invalid candle range')
     if(down?low<=threshold*100n:high>=threshold*100n){
      if(step===minute||await range(from,from+day,minute))return true
      throw Error('Daily and minute extremes disagree')
@@ -51,3 +52,4 @@ export async function verifyHistory(start:number,cutoff:number,threshold:bigint,
   return {...info,state:hit?'prior_touch_verified':'no_prior_touch_verified',complete:!hit,reason:null}
  }catch(e){return {...info,state:'unknown',complete:false,reason:e instanceof Error?e.message:'History unavailable'}}
 }
+
