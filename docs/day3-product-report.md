@@ -1,89 +1,74 @@
 # EventShield Day 3 product report
 
-**Review decision.** The read-only product is ready for review. Two fresh BTC markets passed indicative suitability, the small-position example exposed an excessive hedge, and an unfunded order reached Jupiter and returned a venue rejection. The complete funded execution and monitoring workflow remains unverified and partially implemented. Day 4 is not authorized. No wallets were funded and no transactions were signed or broadcast.
+**Decision. Day 3 remains open.** The preview serves the BTC risk workspace, both venue reads work from the deployment, and the server reports execution disabled. The implementation can inspect unsigned transactions, recover wallet-scoped receipts, look up keeper evidence and prepare a resized Phoenix order. Neither strategy has passed an end-to-end authorization and recovery test through its actual application routes. No funds moved. Day 4 remains unauthorized.
 
-## Application and deployment
+## Build and deployment
 
-Branch `feat/day3-product-experience` starts at the approved Day 2 report `5536ff3`. Workspace and application commit `79fd34d`, public portfolio precision fix `d50b07e`, execution orchestration and evidence `13d4f02`, final candle validation and controls `f5efcae`. The feature branch was pushed to the private repository. Vercel reported success for the execution-orchestration revision. The link is a deployment record; local browser and API observations below do not establish availability from the deployment region. [Vercel deployment](https://vercel.com/nooboway/eventshield/6uydoVGmJhAxym4tjfUWAv4ychax)
+Branch `feat/day3-product-experience`. The patch preserves the designated wallet inspection at `0a728a1`. Commits `32a7029`, `a47bbaf`, `f280967` and `d78d4fb` add inspection, signing ports, receipts, fill reconciliation and resizing. Application commit `05234ba` adds regression coverage, shared read coalescing and the repaired build. Vercel marked this feature preview Ready. The authenticated desktop browser rendered Portfolio overview. Unauthenticated API requests received HTTP 302 from Vercel Authentication. Production promotion and physical-phone wallet connectivity were not verified. [Verified application preview](https://eventshield-qzuut8qam-nooboway.vercel.app/) · [Deployment record](https://vercel.com/nooboway/eventshield/FFcZTvHh97D4wjKhEddRqaHbTXHL)
 
-Portfolio, Discover, Protection and Activity share a responsive page, hash navigation and the existing Wallet Standard control. Portfolio supports connected accounts, public read-only inspection and simulated BTC exposure. The builder accepts quantity, direction, budget, coverage target, horizon and assumed fee. Discovery filters by title or identifier and sorts by expiry. Chart bars and the scenario table consume Day 2 engine outputs. They show discrete paths rather than interpolating a continuous binary payoff. A fallback chart uses explicitly labelled historical Day 2 results.
+| Authenticated preview read | Actual response |
+|---|---|
+| GET /api/execution | `{"configured":false,"authorizationAvailable":false}` |
+| GET /api/workspace?view=reference | `{"price":"59679","at":1796244504292}` |
+| GET /api/jupiter?view=status | `{"trading_active":true}` |
 
-The wallet control connects directly when one compatible wallet registers, lists multiple wallets, and offers mobile browse links or desktop installation links when none are detected. Account change and disconnect update the selected owner. Phantom and Solflare on physical phones, network switching and real signing capability were not independently verified in this run.
+## Execution gate checklist
 
-## Live portfolio and market evidence
-
-A public Phoenix inspection returned **61 subaccounts at slot 476663346**. Subaccount zero reported equity of **$84.018956** and withdrawable quote collateral of **$65.492462**. The original implementation fetched books serially and encountered prices finer than micro-USD. The revised route uses available venue position values for reference normalization and preserves finer entry values in the source row. Missing or unrepresentable normalized values remain unavailable. An unfunded public owner’s Jupiter read returned an empty position list. That read and the disconnected browser screen are separate observations; an actual empty-wallet connection was not demonstrated.
-
-| Simulated position | Contract | Result of application analysis |
+| Requirement | Implementation and evidence | Status |
 |---|---|---|
-| 0.1 BTC long | POLY-701501, $55K downside | At a $59,747 Phoenix reference, the $250 hypothetical budget bought an estimated 467.02 contracts. Acquisition was $247.520600 plus $2.475206 assumed fees. Net winning gain was $217.024194 against $474.70 of loss at the threshold, or **45.71% conditional coverage**. |
-| 0.1 BTC short | POLY-701496, $100K upside | At a $59,747 reference, estimated acquisition was 4,081.88 contracts for $56.017930 plus $0.560180 assumed fees. The winning gain was $4,025.301890 against $4,025.30 of loss at the threshold. The position could suffer substantial losses before this distant trigger. |
-| 0.001 BTC long | POLY-1339767, $50K downside | The minimum acquisition produced 21.56 contracts costing $5.001920 plus $0.050020 assumed fees. Net winning exposure exceeded the requested dollar target by **$6.782060**. Coverage was **169.73%** and the plan was unsuitable. |
+| Wallet authorization | `app/authorize.tsx` uses the selected wallet, reads authoritative review status and delegates to `product/signing.ts`. The sign-only path checks version, account, SHA-256 message digest, Ed25519 signatures and exact signed message. It persists the first signature for fully signed transactions before calling transport. | Isolated sign-only, rejected gate and storage-failure tests passed. Physical wallet untested. |
+| Fallback and submission | The sign-and-send path persists intent first, requires direct RPC compatibility, and records missing signatures as unknown. The server checks the gate, origin, region, approval lifetime, block height, digest and signatures. It consumes a process-local approval before transport. RPC uses zero retries. The Jupiter path preserves the original execution context. | Fallback tested with an isolated wallet. Neither transport was exercised on mainnet. A review handled on another server instance can expire without submission. |
+| Authoritative disablement | `app/api/execution/route.ts` rejects POST before dispatch when disabled. A public flag alone cannot authorize the server. | Verified through the actual handler test and local HTTP 403. Verified disabled status on Vercel. |
+| ALT and financial inspection | `transactions/review.ts` resolves all lookup tables, retrieves writable account pre-state and requests unsigned simulation with the original blockhash, inner instructions and post-state. `effects.ts`, `buy-effects.ts` and `buy-terms.ts` compare token authority, mint, USDC debit and credit, SOL fees, slot, quote metadata and signer identities. | Tested missing tables, simulated failure, changed token state, unexpected balances and escrow attribution. Inner instructions are collected. Complete semantic decoding of arbitrary CPI and supported initialization or closure remains open. Unverified effects block authorization. |
+| Phoenix inspection | `transactions/phoenix-review.ts` compares the complete message to the expected Rise SDK instruction, including account permissions, instruction bytes, owner and deployment. | Mutation and fee payer tests passed. Standalone registration, deposit, withdrawal and multi-instruction execution acceptance remain open. |
+| Protect Existing Position | Preparation rereads the subaccount and signed BTC lots, refreshes suitability, builds the Jupiter buy and compares actual build terms. Public inspection mode cannot enter this preparation flow. | Unsigned path implemented. The buy route cannot currently issue a usable approval. It lacks an independently established escrow authority and always adds an unresolved funding and reserve reason. Changing both flags would still leave this workflow blocked. |
+| Open Protected Position | `product/fill.ts` requires a filled order, exact wallet, order, market, outcome, held quantity, costs and fees. `api/prepare-perp` refreshes both venues, rejects existing BTC exposure on the default subaccount, recalculates affordable whole lots and inspects the unsigned Phoenix instruction. | Sizing and wrong-wallet/partial-fill rejection tested. Full-notional margin is conservative. The reserve is a user assumption. Second-leg authorization, submission and post-fill verification remain open. |
+| Durable recovery | `product/receipts.ts` scopes browser records by wallet, mainnet and approved message. Activity reloads records and queries chain and venue evidence. Unknown outcomes retain available identifiers. Signed payloads and secrets are excluded from storage. | Reload isolation and same-message duplicate rejection tested. A replacement transaction can have a different digest. Cross-tab locking and duplicate prevention across replacement messages remain open. |
+| Monitoring and closing | `api/reconcile` separately reads chain confirmation, keeper status, history, event holdings and Phoenix subaccount exposure. Activity can inspect a sale or a claim for an owned, eligible position. | Matching holdings alone cannot establish order attribution. Multiple fills, paginated histories, realized combined PnL and fully authorized exits remain open. |
+| Request management | Jupiter reads share a process-local queue with 1,050 ms spacing. Concurrent identical GETs coalesce. Settled wallet reads are discarded. Short GET retries remain bounded. Builders and submissions bypass read coalescing. | Concurrent-read test passed. This limit applies per server instance. The account’s effective free-tier allowance was not independently confirmed. |
 
-These are separate timestamped snapshots using a 1% illustrative fee. No row represents an executable quote or a fill. The long and short examples passed indicative suitability at the captured times. Neither established that the trader could execute, exit early or survive liquidation. The screenshots show later reads, so their prices can differ from the table.
+The earlier execution-session state machine still has synthetic coverage. The new application routes do not drive one complete session through both legs. Closing this gap requires an application-level test using a synthetic wallet, RPC and venue, covering preparation through terminal fill, reload and a separately approved Phoenix leg. Funding the wallet would not correct these implementation gaps.
 
-## Historical verification and suitability
+Jupiter documents that standard orders enter keeper matching after on-chain creation. The application checks order status separately. Forecast uses a distinct atomic execution model. Funded build payloads, escrow relationships and the final signature response for each submission mechanism still need independent validation. [Jupiter order lifecycle](https://developers.jup.ag/docs/prediction/open-positions) · [Position and history fields](https://developers.jup.ag/docs/prediction/position-data)
 
-The server extracts explicit Eastern-time observation dates from supported Binance BTCUSDT rules. It checks complete interior UTC days, opening and closing partial days at minute precision, and candidate crossing days at minute precision. It checks page lengths, successive timestamps, close boundaries and OHLC consistency. Only completed candles enter the result. A verified qualifying minute is sufficient for a positive result; a negative result requires complete coverage through the stated cutoff.
+## Portfolio and market evidence
 
-The $55K and $100K cases began November 24, 2025 at 19:00 UTC. Both returned `no_prior_touch_verified` through the initial completed-minute cutoff. A later request returned `unknown` with `Incomplete candle coverage`; preparation stopped. A subsequent complete read restored `no_prior_touch_verified` for the $55K market. No live positive touch is claimed. Synthetic tests exercise a positive touch at equality, gaps, partial days, invalid candles and source failure. Missing explicit tradability on a standard POLY market can pass indicative assessment when the remaining checks pass. Unsupported observation grammars remain conditional.
+The earlier public Phoenix inspection returned 61 subaccounts at slot 476663346. Subaccount zero had $84.018956 equity and $65.492462 withdrawable collateral. For simulated 0.1 BTC long exposure, POLY-701501 produced 45.71% indicative conditional coverage at a $59,747 BTC reference. For a 0.1 BTC short, POLY-701496 produced an estimated $4,025.301890 net winning gain against a $4,025.30 threshold loss. The distant trigger leaves substantial losses possible beforehand. For a 0.001 BTC long, the POLY-1339767 minimum purchase produced 169.73% coverage and an unsuitable plan. The examples used a 1% assumed fee. No executable quote or actual fill was observed.
 
-## Execution, recovery and monitoring
+The supported historical check found no prior touch through its completed-minute cutoff for the $55K and $100K examples. An incomplete candle response separately returned unknown and blocked preparation. The prior unfunded buy returned HTTP 400 INSUFFICIENT_FUNDS, request `506a5a6f-9997-4d52-bf79-2336370c2d33`. These observations and the UI captures are retained in the repository. [Baseline report](https://github.com/nooboway/eventshield/blob/5ea5cf2/docs/day3-product-report.md) · [Application screenshots](https://github.com/nooboway/eventshield/tree/05234ba/docs/screenshots)
 
-The server exposes read-only workspace GETs and a separate same-origin POST for unsigned inspection. Existing-position preparation rereads the owner’s subaccount and signed lots. Proposed-position preparation reassesses the selected hedge. Sale and claim inspection check venue holdings, and claim additionally requires a claimable position. The server checks the required signer in a returned transaction. It sends no signature request or broadcast.
+## Designated wallet and $20 ceiling
 
-An unfunded first-leg build reached Jupiter and returned **HTTP 400, INSUFFICIENT_FUNDS**, request `506a5a6f-9997-4d52-bf79-2336370c2d33`. No transaction bytes were available for that attempt. No successful Day 3 program simulation, confirmed trade, fill, sale or redemption was observed.
+The read-only probe used `4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a`. Confirmed RPC returned zero lamports at slot 476707173 and zero USDC token accounts at slot 476707172. Jupiter returned an empty position list. Phoenix reported zero subaccounts. The Rise registration instruction targeted the deployed program `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`. Its writable registration account `aKGTNdvaDCU2xRizpvUyK4C4N7a7hU1SJNVmPUmKLaB` was absent at slot 476707184.
 
-The execution-session module accepts separate quote, authorization, persistence, submission, confirmation and reconciliation functions. Synthetic tests verify that a duplicate click cannot submit twice, an expired quote or switched account prevents submission, an ambiguous submission retains its original receipt, a partial fill blocks leg two, and a rejected second authorization leaves a standalone hedge. Activity offers a labelled synthetic recovery rehearsal and reads actual connected-wallet prediction holdings. Connected views refresh periodically. Production signing/submission ports, durable receipt recovery across reloads, actual cross-venue position association, realized combined PnL and account-specific resizing against a funded terminal fill still require integration. The rehearsal is not a live execution record.
+RPC quoted 1,488,440 lamports for 165 bytes and 27,879,040 lamports for 5,360 bytes. Those are verified size-specific rent quotes. The trader allocation size for this wallet is an estimate. At the earlier $72.14 SOL reference those amounts total about $2.12. A $5 minimum event purchase would leave about $12.88 of the $20 ceiling before perp collateral, fees, other initialization and recovery. Actual all-in cost and exit reserve remain unavailable. No successful funded simulation, signature, submission, confirmation, fill, closure or redemption was observed.
 
-## Infrastructure, tests and browser evidence
+## Verification and reproduction
 
-Public reads use a bounded in-memory cache and coalesce matching in-flight requests. Wallet-specific reads and transaction preparation use uncached requests. Jupiter GETs may retry once on a short Retry-After; transaction builders are not retried. A global upstream concurrency limiter, comprehensive stale fallback coverage and sponsored RPC failover were not verified. Credentials remain server-side. Day 2 independently observed the configured Helius hostname. No fresh sponsored-provider claim is made.
+59 tests passed in 19 files. Type checking passed. The production build passed with Next.js 16.4.6, React 19.3.1 and webpack. The default Turbopack build had failed during CSS worker resolution. The build script now selects webpack and the Linux lockfile repair is included. A local production smoke check returned portfolio HTTP 200, disabled execution POST HTTP 403 and invalid recovery identifier HTTP 400. The authenticated Vercel browser checks above used deployment commit 05234ba.
 
-Type checking and the production build passed on Next.js 16.4.6 and React 19.3.1. **43 Vitest tests passed in ten files**, including prior engine regressions. Headless Chrome verified desktop and mobile layouts, wallet selection, discovery, both directional builders, small-position overhedging and the partial-fill recovery rehearsal. The completed main browser run reported no page errors. Separate browser checks verified public inspection and the disconnected state. Actual screenshots are in `docs/screenshots`; they are captures of the application during development. Some labels changed in later commits.
-
-The implementation is strongest for BTC direct-event analysis. The full requested asset and macro-assumption editing experience, independently verified exit proceeds, funded workflow recovery and deploy-region API verification remain incomplete. Do not treat passing local tests as acceptance of those requirements.
-
-## Day 4 funding and sequence
-
-The observed SOL reference ask was **$72.14** at Phoenix slot 476662569. At that reference, the historical 5,360-byte trader-account rent sample of 0.02787904 SOL is about **$2.01**, and a classic 165-byte token-account rent sample is about **$0.11**. These are conditional initialization estimates. Rent is potentially recoverable only where account closure is supported. A $5 minimum prediction purchase is event capital at risk. Perp margin is separately posted collateral. Trading, priority, network and recovery fees are additional. A designated Day 4 wallet, its actual SOL and USDC balances, its registration layout and its all-in costs have not been established. **$20 remains a ceiling, not a verified sufficient budget.**
-
-After separate approval, identify the wallet and inspect balances and existing accounts. Price and simulate registration, token-account setup and both exits first. Refresh event eligibility, candle history, depth, fees and collateral. Request authorization for the smallest appropriate first leg. Confirm its signature, reconcile actual keeper fills and recalculate coverage. Only then reassess a conservatively sized perp and request separate authorization. If the terminal fill is insufficient, the second leg is declined or recovery costs exceed the ceiling, stop with the actual position visible. Reserve funds for closure before committing capital. A narrower first validation is wallet connectivity, unsigned builds and simulations, followed by one independently authorized minimum event purchase and exit if affordable. No increase in leverage is assumed.
-
-## Reproduction
-
-From the feature branch in WSL:
+From WSL, with the existing server credentials in .env.local:
 
 ```bash
+cd ~/eventshield-day1
+git switch feat/day3-product-experience
 npm ci
 npm run typecheck
 npm test
 npm run build
-npm run dev
-```
-
-Open localhost:3000. Select Simulate, choose 0.1 BTC long or short, then open Protection and select the corresponding contract above. For the minimum-order example, select 0.001 BTC long and the $50K contract. Under Inspect trader, choose Use public example. Live prices, historical coverage, regional restrictions and ordering can change.
-
-For screenshot reproduction with Chrome installed, run the app, then in another terminal:
-
-```bash
-npm install --prefix /tmp/eventshield-browser playwright-core
-mkdir -p docs/screenshots
-NODE_PATH=/tmp/eventshield-browser/node_modules CHROME_BIN="$(command -v google-chrome)" BASE_URL=http://localhost:3000 SHOTS="$PWD/docs/screenshots" node scripts/day3-browser.cjs
-```
-
-The local live checks called GET /api/workspace for reference, events, trader, positions and analysis, and POST /api/prepare for the unfunded first leg. Raw and abbreviated responses are retained under `docs/evidence/day3-*`. Day 4 remains gated on review, wallet-specific funding evidence, execution integration and explicit authorization.
-
-## Designated wallet inspection
-
-At confirmed slot 476698480 the configured RPC returned 0 lamports for public wallet
-`4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a`. A separate confirmed query
-for classic mainnet USDC accounts owned by that address returned an empty array.
-Trader registration, exact initialization rent, closure reserve and all-in cost remain unresolved.
-The $20 ceiling has not been established as sufficient.
-
-Reproduce the two reads from WSL with the existing server-side RPC configuration:
-
-```bash
 DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-file=.env.local --import tsx scripts/day4-wallet-read.ts
+npx next start --hostname 127.0.0.1 --port 3035
 ```
+
+From a second WSL terminal:
+
+```bash
+curl -i http://127.0.0.1:3035/api/execution
+curl -i -X POST http://127.0.0.1:3035/api/execution
+curl -i 'http://127.0.0.1:3035/api/workspace?view=reference'
+curl -i 'http://127.0.0.1:3035/api/jupiter?view=status'
+```
+
+## Day 4 decision
+
+Keep EVENTSHIELD_LIVE_EXECUTION_ENABLED and NEXT_PUBLIC_LIVE_EXECUTION_ENABLED false. No flag change alone makes this revision ready for funded execution. After the remaining implementation passes isolated end-to-end tests and receives independent review, refresh designated-wallet balances and account layout, price initialization and both exits, simulate, verify escrow and fees, and reserve closure funds. Only after separate authorization could a minimum first leg be considered. Reconcile its actual terminal fill, reassess affordable lots and obtain separate authorization for any second leg. A failed, partial or unverifiable order must leave the outstanding position visible. The $20 ceiling and explicit Day 4 approval still apply.
