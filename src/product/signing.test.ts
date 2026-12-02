@@ -35,3 +35,12 @@ it('prebroadcast storage failure prevents transport',async()=>{
  await expect(authorizeIntent(f.wallet,f.intent,f.ports)).rejects.toThrow('quota')
  expect(f.ports.submit).not.toHaveBeenCalled()
 })
+it('limits sign-and-send to RPC, records intent first, and retains unknown outcomes',async()=>{
+ const f=fixture(), account=f.wallet.accounts[0]
+ const fallback=vi.fn(async()=>{expect(f.states).toEqual(['intent']);throw Error('No signature returned')})
+ const wallet={accounts:[{...account,features:['solana:signAndSendTransaction']}],features:{'solana:signAndSendTransaction':{supportedTransactionVersions:[0],signAndSendTransaction:fallback}}} as unknown as Wallet
+ await expect(authorizeIntent(wallet,{...f.intent,submission:'venue'},f.ports)).rejects.toThrow('compatible')
+ expect(fallback).not.toHaveBeenCalled();f.states.length=0
+ await expect(authorizeIntent(wallet,f.intent,f.ports)).rejects.toThrow('No signature')
+ expect(f.states).toEqual(['intent','unknown']);expect(f.ports.submit).not.toHaveBeenCalled()
+})

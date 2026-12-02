@@ -10,3 +10,8 @@ it('retains the upstream rejection and status',async()=>{
   await expect(jupiter.buy('owner','market',true,5000000n)).rejects.toThrow('HTTP 400 {"code":"INSUFFICIENT_FUNDS"}')
 })
 
+it('coalesces identical concurrent reads and avoids storing settled owner data',async()=>{
+ const f=vi.fn(async()=>new Response('{"data":[]}'));vi.stubGlobal('fetch',f)
+ await Promise.all([jupiter.positions('fixture'),jupiter.positions('fixture')]);expect(f).toHaveBeenCalledTimes(1)
+ await jupiter.positions('fixture');expect(f).toHaveBeenCalledTimes(2)
+})

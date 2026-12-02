@@ -12,7 +12,17 @@ export interface PredictionVenueAdapter {
   claim(owner:string,position:string):Promise<Build>
 }
 export const base='https://api.jup.ag/prediction/v1'
-export async function request<T>(path:string,method='GET',payload?:object):Promise<T>{
+const instance=globalThis as typeof globalThis & {eventShieldJupiterReads?:Map<string,Promise<unknown>>}
+const inFlight=instance.eventShieldJupiterReads??=new Map()
+export function request<T>(path:string,method='GET',payload?:object):Promise<T>{
+  if(method!=='GET')return perform<T>(path,method,payload)
+  const pending=inFlight.get(path)
+  if(pending)return pending as Promise<T>
+  const read=perform<T>(path,method,payload).finally(()=>inFlight.delete(path))
+  inFlight.set(path,read)
+  return read
+}
+async function perform<T>(path:string,method:string,payload?:object):Promise<T>{
   const key=process.env.JUPITER_API_KEY
   const send=async()=>{await reserveJupiterRequest();return fetch(base+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),
     headers:{'content-type':'application/json',...(key?{'x-api-key':key}:{})},body:JSON.stringify(payload)})}
@@ -36,6 +46,7 @@ export const jupiter:PredictionVenueAdapter={
   sell:(owner,position)=>request('/positions/'+id(position),'DELETE',{ownerPubkey:owner}),
   claim:(owner,position)=>request('/positions/'+id(position)+'/claim','POST',{ownerPubkey:owner})
 }
+
 
 
 

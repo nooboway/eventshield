@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useState} from 'react'
+import {useCallback,useEffect,useState} from 'react'
 import {recoveryStore,type RecoveryRecord} from '../product/receipts'
 function OrderEvidence({record}:{record:RecoveryRecord}){
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
@@ -15,7 +15,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
    }catch{setStatus('Second-leg inspection unavailable')}
    finally{setBusy(false)}
  }
- async function refresh(){
+ const refresh=useCallback(async()=>{
    setBusy(true)
    try{
      const query=new URLSearchParams({order:record.order})
@@ -31,7 +31,8 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
      setStatus(res.ok?JSON.stringify({confirmation:body.confirmation,venue:body.venue??'unavailable',association:body.association},null,2):body.error)
    }catch{setStatus('Unable to reconcile. Submission outcome remains unknown.')}
    finally{setBusy(false)}
- }
+ },[record])
+ useEffect(()=>{void refresh()},[refresh])
  return <details><summary>{record.market} · {record.state}</summary><p>Order {record.order}</p>
  <button className="secondary" disabled={busy} onClick={refresh}>Check chain and keeper</button><pre role="status">{status}</pre>{terminal&&record.association?.strategy&&<><label>Recovery reserve (USD)<input value={reserve} onChange={e=>setReserve(e.target.value)}/></label><button disabled={busy||!reserve} onClick={inspectPerp}>Inspect resized Phoenix leg</button></>}</details>
 }
@@ -48,6 +49,7 @@ export function WalletReceipts({owner}:{owner:string}){
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>
  {snapshot.records.map(r=><OrderEvidence key={r.owner+r.messageId} record={r}/>)}</section>
 }
+
 
 
 

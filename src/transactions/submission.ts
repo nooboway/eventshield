@@ -1,4 +1,4 @@
-import {createHash, randomUUID} from 'node:crypto'
+import {createHash, randomUUID,createPublicKey,verify} from 'node:crypto'
 import {Connection,VersionedTransaction} from '@solana/web3.js'
 import {request} from '../venues/jupiter'
 type Approval={owner:string;digest:string;expires:number;lastValidHeight:number;context?:unknown;source:'rpc'|'jupiter'}
@@ -20,6 +20,14 @@ export async function submitReviewed(id:string,wire:string){
  if(!approval)throw Error('Execution review expired or already consumed')
  const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
  if(messageDigest(tx)!==approval.digest)throw Error('Signed message differs from approved review')
+ const signers=tx.message.staticAccountKeys.slice(0,tx.message.header.numRequiredSignatures)
+ if(!signers.some(s=>s.toBase58()===approval.owner))throw Error('Wallet ownership changed')
+ for(const [i,key] of signers.entries()){
+   const sig=tx.signatures[i]
+   if(approval.source==='jupiter'&&key.toBase58()!==approval.owner&&sig.every(b=>b===0))continue
+   const verifier=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),key.toBuffer()]),format:'der',type:'spki'})
+   if(!verify(null,tx.message.serialize(),verifier,sig))throw Error('Required signature failed verification')
+ }
  const endpoint=process.env.HELIUS_RPC_URL
  if(!endpoint)throw Error('Submission RPC unavailable')
  const c=new Connection(endpoint,'confirmed')
@@ -34,3 +42,4 @@ export async function submitReviewed(id:string,wire:string){
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
+
