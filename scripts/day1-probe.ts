@@ -39,10 +39,10 @@ const trader=await check('Phoenix trader','read',()=>ph.trader(owner))
 if(trader) record('Phoenix positions','normalized',trader.snapshot.subaccounts.flatMap(s=>s.positions.map(p=>({
   authority:owner,subaccount:s.subaccountIndex,symbol:p.symbol,signedBaseLots:p.basePositionLots,direction:direction(BigInt(p.basePositionLots)),entryTicks:p.entryPriceTicks,entryUsd:p.entryPriceUsd,slot:trader.slot,margin:s.margin??null,marginError:s.marginError
 }))))
-const block=await check('RPC latest blockhash','read',()=>readRpc(c=>c.getLatestBlockhash()))
+const block=await check('RPC latest blockhash','read',()=>readRpc(c=>c.getLatestBlockhash(),row=>record('RPC latest blockhash provider','transport',row)))
 async function wire(name:string,data:string){
   await check(name+' inspection','inspected',async()=>inspect(data))
-  const result=await check(name+' RPC','simulation-response',()=>readRpc(c=>simulate(c,data)))
+  const result=await check(name+' RPC','simulation-response',()=>readRpc(c=>simulate(c,data),row=>record(name+' provider','transport',row)))
   if(result)record(name,result.value.err?'simulation-failed':'simulated',result.value.err)
 }
 const size=env.PROBE_BASE_UNITS||'0.001'
@@ -79,4 +79,5 @@ if(env.PROBE_SELL_POSITION) await build('Jupiter sell',()=>jupiter.sell(owner,en
 else record('Jupiter sell','blocked','Supply an owned position public key')
 if(env.PROBE_CLAIM_POSITION) await build('Jupiter claim',()=>jupiter.claim(owner,env.PROBE_CLAIM_POSITION!))
 else record('Jupiter claim','blocked','Supply a resolved, claimable standard position public key')
+
 
