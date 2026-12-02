@@ -1,0 +1,37 @@
+import {expect,it,vi} from 'vitest'
+import {Keypair,TransactionMessage,VersionedTransaction} from '@solana/web3.js'
+import {createPrivateKey,createHash,sign} from 'node:crypto'
+import {authorizeIntent,type ApprovedIntent,type SigningPorts} from './signing'
+import type {Wallet} from '@wallet-standard/base'
+
+function fixture(){
+ const kp=Keypair.generate(), owner=kp.publicKey.toBase58()
+ const msg=new TransactionMessage({payerKey:kp.publicKey,recentBlockhash:Keypair.generate().publicKey.toBase58(),instructions:[]}).compileToV0Message()
+ const tx=new VersionedTransaction(msg)
+ const intent:ApprovedIntent={owner,market:'fixture',order:'fixture',wire:tx.serialize(),validUntil:Date.now()+5000,submission:'rpc',messageId:createHash('sha256').update(msg.serialize()).digest('hex')}
+ const signer=vi.fn(async()=>{
+   const key=createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),kp.secretKey.slice(0,32)]),format:'der',type:'pkcs8'})
+   tx.signatures[0]=sign(null,msg.serialize(),key)
+   return [{signedTransaction:tx.serialize()}]
+ })
+ const wallet={accounts:[{address:owner,chains:['solana:mainnet'],features:['solana:signTransaction']}],features:{'solana:signTransaction':{supportedTransactionVersions:[0],signTransaction:signer}}} as unknown as Wallet
+ const states:string[]=[]
+ const ports:SigningPorts={authorized:async()=>true,persist:(_,s)=>{states.push(s)},submit:vi.fn(async()=>{expect(states).toEqual(['intent','signed']);return tx.signatures[0]})}
+ return {wallet,intent,ports,states,signer}
+}
+it('records signed identity before isolated submission',async()=>{
+ const f=fixture(); await authorizeIntent(f.wallet,f.intent,f.ports)
+ expect(f.states).toEqual(['intent','signed','submitted'])
+})
+it('never invokes signing when authority denies or approved message differs',async()=>{
+ const f=fixture(); f.ports.authorized=async()=>false
+ await expect(authorizeIntent(f.wallet,f.intent,f.ports)).rejects.toThrow('unavailable')
+ f.intent.messageId='different'
+ await expect(authorizeIntent(f.wallet,f.intent,f.ports)).rejects.toThrow('message changed')
+ expect(f.signer).not.toHaveBeenCalled()
+})
+it('prebroadcast storage failure prevents transport',async()=>{
+ const f=fixture(); f.ports.persist=(_,s)=>{if(s==='signed')throw Error('quota')}
+ await expect(authorizeIntent(f.wallet,f.intent,f.ports)).rejects.toThrow('quota')
+ expect(f.ports.submit).not.toHaveBeenCalled()
+})

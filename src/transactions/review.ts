@@ -1,3 +1,4 @@
+import {tokenEffects} from './effects'
 import {Connection, VersionedTransaction} from '@solana/web3.js'
 
 /** Keep an incomplete simulation inspectable without granting authorization. */
@@ -34,5 +35,6 @@ export async function inspectForReview(connection: Connection, wire: string, own
     instructions,accounts:accounts.map(String),lookupTables:tables.map(t=>String(t.key)),
     simulationError:simulation.value.err,innerInstructions:simulation.value.innerInstructions??null,
     preSlot:before.context.slot,simulationSlot:simulation.context.slot,effects,
-    authorization:'verification-required',signatureVerification:false}
+    tokenEffects:tokenEffects(effects),authorization:'verification-required',signatureVerification:false}
 }
+
