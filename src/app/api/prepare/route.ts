@@ -2,7 +2,8 @@ import {PublicKey} from '@solana/web3.js'
 import {jupiter,request} from '../../../venues/jupiter'
 import {phoenix} from '../../../venues/phoenix'
 import {analysis} from '../../../product/analysis'
-import {inspect} from '../../../transactions/inspect'
+import {inspectForReview} from '../../../transactions/review'
+import {readRpc} from '../../../rpc/read'
 export async function POST(req:Request){
  try{
   const origin=req.headers.get('origin')
@@ -35,10 +36,12 @@ export async function POST(req:Request){
    build=b.action==='sell'?await jupiter.sell(owner,position.positionPubkey):await jupiter.claim(owner,position.positionPubkey)
   }else throw Error('Unknown operation')
   if(!build.transaction)throw Error('Venue returned no unsigned transaction')
-  const details=inspect(build.transaction)
+  const wire=build.transaction
+  const details=await readRpc(c=>inspectForReview(c,wire,owner))
   if(!details.requiredSigners.includes(owner))throw Error('Owner is not a required signer')
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
 

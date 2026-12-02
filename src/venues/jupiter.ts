@@ -1,3 +1,4 @@
+import {reserveJupiterRequest} from './rate-limit'
 import {parse} from 'lossless-json'
 import type {EventMarket} from '../domain/types'
 export type Category = 'economics' | 'crypto'
@@ -13,8 +14,8 @@ export interface PredictionVenueAdapter {
 export const base='https://api.jup.ag/prediction/v1'
 export async function request<T>(path:string,method='GET',payload?:object):Promise<T>{
   const key=process.env.JUPITER_API_KEY
-  const send=()=>fetch(base+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),
-    headers:{'content-type':'application/json',...(key?{'x-api-key':key}:{})},body:JSON.stringify(payload)})
+  const send=async()=>{await reserveJupiterRequest();return fetch(base+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),
+    headers:{'content-type':'application/json',...(key?{'x-api-key':key}:{})},body:JSON.stringify(payload)})}
   let res=await send()
   if(method==='GET'&&res.status===429){
     const retry=res.headers.get('retry-after')
@@ -35,6 +36,7 @@ export const jupiter:PredictionVenueAdapter={
   sell:(owner,position)=>request('/positions/'+id(position),'DELETE',{ownerPubkey:owner}),
   claim:(owner,position)=>request('/positions/'+id(position)+'/claim','POST',{ownerPubkey:owner})
 }
+
 
 
 
