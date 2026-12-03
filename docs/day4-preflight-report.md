@@ -99,3 +99,5 @@ The application inspector reports canonical JupUSD ATA derivation, simulated ATA
 3. Reprice and simulate deposit, reduce-only closure and withdrawal. Resolve the withdrawal fee and queue reserve, and separately review any actual deposit.
 4. Require a funded unsigned Jupiter build to pass order identity, custody, signer and route accounting checks and validate the keeper sale and recovery path before requesting any acquisition approval.
 5. Reassess the full strategy with actual balances, margin, exit reserves and the $20 ceiling. Any acquisition, perp entry or exit requires its own approval. Stage 4B remains a no-go.
+
+The actual Phoenix application preparation handler returned HTTP 200, simulation error null, capability flags 62, fee 10,000 lamports and no approval with execution disabled. The full suite passed 66 tests in 23 files, including valid/missing/invalid signature classification and rejection of disabled Phoenix delegation before an external request. Type checking passed. The WSL production build passed at e6db1bf. The Windows build encountered an EPERM prerender directory error. The subsequent test-only commit is 13de5ad.
