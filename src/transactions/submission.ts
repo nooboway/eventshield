@@ -2,7 +2,7 @@ import {submitOnboarding} from '../venues/onboarding'
 import {submissionRpc} from '../rpc/read'
 import {createHash, createPublicKey,verify} from 'node:crypto'
 import {Connection,VersionedTransaction} from '@solana/web3.js'
-import {request} from '../venues/jupiter'
+import {executeJupiter} from './jupiter-execution'
 import {seal,unseal,type Approval} from './envelope'
 const consumed=new Map<string,number>()
 export function messageDigest(tx:VersionedTransaction){return createHash('sha256').update(tx.message.serialize()).digest('hex')}
@@ -36,13 +36,11 @@ export async function submitReviewed(id:string,wire:string){
    return submitOnboarding(wire,approval.context)
  }
  if(approval.source==='jupiter'){
-   if(approval.context===undefined)throw Error('Missing original execution context')
-   const r=await request<{signature?:string}>('/execute','POST',{signedTransaction:wire,context:approval.context})
-   if(!r.signature)throw Error('Venue submission outcome unknown')
-   return r.signature
+   return executeJupiter(wire,approval.context)
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
+
 
 
 

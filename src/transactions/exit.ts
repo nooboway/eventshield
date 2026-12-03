@@ -1,3 +1,4 @@
+import {managedContext} from './jupiter-execution'
 import {Connection,PublicKey,VersionedTransaction} from '@solana/web3.js'
 import {keepVerifiedApproval,messageDigest} from './submission'
 import type {inspectForReview} from './review'
@@ -45,9 +46,10 @@ export async function exitApproval(c:Connection,review:Review,build:Build,owner:
  })
  if(!transfer)reasons.push('Exit transfer did not match the position instruction and approved escrow')
  if(review.simulationError||review.preSlot!==review.simulationSlot||!review.innerInstructions||review.requiredSigners.join()!==owner||review.feePayer!==owner||!minimum||proceeds<minimum||proceeds!==escrowPaid)reasons.push('Exit proceeds, signer or simulation unverified')
- const digest=messageDigest(tx),expires=Date.now()+10000,source=build.execution?.context===undefined?'rpc':'jupiter'
- const ticket=keepVerifiedApproval({digest,expires,owner,network:'solana:mainnet',source,venue:'jupiter',intent:action,order:position,lastValidHeight,context:build.execution?.context,effects:{position,contractsMicro:qty,minimumMicro:minimum.toString(),proceedsMicro:proceeds.toString(),fee}},reasons)
+ const digest=messageDigest(tx),expires=Date.now()+10000,source=build.execution?'jupiter':'rpc'
+ const ticket=keepVerifiedApproval({digest,expires,owner,network:'solana:mainnet',source,venue:'jupiter',intent:action,order:position,lastValidHeight,context:build.execution?managedContext(build.execution):undefined,effects:{position,contractsMicro:qty,minimumMicro:minimum.toString(),proceedsMicro:proceeds.toString(),fee}},reasons)
  const approval=ticket?{owner,market:String(holding.marketId),order:position,wire:build.transaction,validUntil:expires,submission:source==='rpc'?'rpc':'venue',messageId:digest,review:ticket,leg:action+'/'+position}:null
  return {approval,reasons,proceedsMicro:proceeds.toString()}
 }
+
 
