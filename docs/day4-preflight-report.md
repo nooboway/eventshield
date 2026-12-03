@@ -44,3 +44,37 @@ DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-
 4. **Perp leg and exits — no-go.** An appropriate confirmed hedge fill, conservative margin, initialized funded Phoenix position and closure reserve are prerequisites. Do not increase leverage or exceed $20.
 
 Execution remains disabled. Stop for independent review. Each irreversible action requires separate authorization.
+
+## Focused Jupiter closure after 02a1446
+
+**Decision.** The routed buy passes the financial checks for the observed unsigned message. The production inspector still rejects the buy at market identity verification. The keeper-sale path passed an isolated lifecycle fixture. Public production deployment is pending Vercel authentication.
+
+### Order identity
+
+The on-chain Anchor interface at the program-derived IDL account describes the Order and Position accounts and the older create_order instruction. Its older 12-account instruction is distinct from the observed 13-account CreateOrder2. The targeted probe reads that interface directly. The implemented decoder checks the observed discriminator, length-prefixed external ID and market key, outcome and direction bits, micro-contract quantity, limit price, deposit, and market-order/no-integrator suffix. Additional bytes fail inspection.
+
+The inspector checks payer, signing authority, wallet, vault PDA, position, order, wallet JupUSD ATA, mint, order ATA and program roles. The newly created Prediction-owned Order must independently encode the same owner, position, pending status, market key, outcome, direction, quantity and limit. Source files are src/transactions/order-identity.ts and src/transactions/routed-buy.ts.
+
+The market field contains 16350a28982972e54400a825de66b4d8. The build identifies this as POLY-1339767. Neither the decoded Order nor the fetched market record independently establishes that alias. JUPITER_VERIFIED_MARKET_HASHES defaults to an empty server-side map. A protocol-published mapping, reproducible documented derivation, or independently verified settlement record tying both identifiers together would close the gap. Copying the pair from this report would defeat the check. No funded buy approval envelope was issued.
+
+### Acquisition expenditure
+
+The targeted unsigned inspection at slot 477134894 independently reproduced 5,000,000 micro-USDC spent and 4,996,748 micro-JupUSD credited to canonical order custody. For 7.60 contracts at 641,000 micro-USD, quoted notional was 4,871,600 and estimated fees were 114,922. The difference of 10,226 is inside custody. Its eventual allocation and realized fees remain unknown.
+
+The final routed inspector additionally derived both Manifest vault addresses from a single Manifest-owned market and the two mints. At slot 477135723 it verified the same 5 USDC wallet expenditure for order 96ESy3HhZk8gERZUQwkJatmTbYkMvcUyPuxwXuKoF6bY. Custody received 4,996,715 micro-JupUSD. Quoted notional was 4,872,720 for 7.71 contracts, estimated fees were 115,384, and unallocated custody was 8,611. Account rent totaled 7,330,440 lamports. The inspector reconciled the wallet SOL delta to rent plus the RPC message fee. It checked the three token transfers, the wallet intermediate ATA, token post-states and counterparties. Both observations used matching confirmed pre-state and simulation slots. This evidence covers the observed fresh-position route only. Unrecognized layouts or account changes fail closed.
+
+### Keeper sales
+
+Preparation now dispatches standard sales separately from claims. src/transactions/keeper-sale.ts checks the existing on-chain position, full micro-contract quantity, price floor, side, order key, managed signer, CPI account creation, allowed rent and message fee. The pending position must retain the contracts and acquire one open order. A sale approval carries the new order and existing position as separate identifiers. The persisted sale association selects keeper reconciliation after reload. Reconciliation reads Jupiter independently of Phoenix and withholds realized proceeds until confirmation and settlement evidence agree.
+
+The isolated fixture exercises preparation, the approval envelope, unknown-outcome receipt persistence, reload, pending and terminal reconciliation, a substituted outcome and an extra wallet debit. It uses synthetic keys and account states. No owned live sale fixture was available. The actual provider sale account layout, signer lifecycle and account creation pattern still require a position-dependent unsigned simulation before Stage 4B.
+
+### Verification and deployment
+
+WSL type checking, all 69 tests across 26 files, and the production build passed. The focused reproducible command is:
+
+```bash
+JUPITER_VERIFIED_PREDICTION_PROGRAMS=3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp node --env-file=.env.local --import tsx scripts/day4-order-review.ts
+```
+
+Both Windows and WSL Vercel CLIs reported logged-out status. Automatic approval review rejected starting device login because it can store a persistent credential. The owner action is to run `vercel login` from WSL for the existing EventShield account. Production publication and anonymous route verification remain outstanding. Both runtime execution flags remain disabled. No live signatures, funding, swaps or submissions occurred.

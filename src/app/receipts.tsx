@@ -22,6 +22,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
    try{
      const query=new URLSearchParams({order:record.order})
      if(record.leg==='phoenix-onboarding'){query.set('kind','phoenix-onboarding');query.set('owner',record.owner)}
+     if(record.association?.workflow==='sale')query.set('kind','jupiter-sale')
      if(record.association){
        query.set('owner',record.owner);query.set('position',record.association.position);query.set('market',record.market)
        query.set('side',record.association.isYes?'YES':'NO')
@@ -52,9 +53,3 @@ export function WalletReceipts({owner}:{owner:string}){
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>
  {snapshot.records.map(r=><OrderEvidence key={r.owner+r.messageId} record={r}/>)}</section>
 }
-
-
-
-
-
-

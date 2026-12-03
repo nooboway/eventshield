@@ -20,11 +20,17 @@ export async function inspectForReview(connection: Connection, wire: string, own
     data:Buffer.from(ix.data).toString('hex')
   }))
   const writable = accounts.filter((_,i) => msg.isAccountWritable(i))
-  const before = await connection.getMultipleAccountsInfoAndContext(writable,{commitment:'confirmed'})
+  let before = await connection.getMultipleAccountsInfoAndContext(writable,{commitment:'confirmed'})
   const simulation = await connection.simulateTransaction(tx,{
     sigVerify:false,replaceRecentBlockhash:false,innerInstructions:true,commitment:'confirmed',
     minContextSlot:before.context.slot,accounts:{encoding:'base64',addresses:writable.map(String)}
   })
+  // A confirmed read at the simulation slot provides the exact pre-state for
+  // that bank. A later slot still fails the caller's slot-equality check.
+  if(before.context.slot!==simulation.context.slot){
+    const snapshot=await connection.getMultipleAccountsInfoAndContext(writable,{commitment:'confirmed',minContextSlot:simulation.context.slot})
+    if(snapshot.context.slot===simulation.context.slot)before=snapshot
+  }
   const effects = writable.map((key,i) => {
     const pre = before.value[i], post = simulation.value.accounts?.[i]
     return {postStateReturned:Array.isArray(simulation.value.accounts)&&i<simulation.value.accounts.length,address:String(key),beforeLamports:pre?.lamports??null,afterLamports:post?.lamports??null,
@@ -37,6 +43,3 @@ export async function inspectForReview(connection: Connection, wire: string, own
     preSlot:before.context.slot,simulationSlot:simulation.context.slot,effects,
     tokenEffects:tokenEffects(effects),authorization:'verification-required',signatureVerification:false}
 }
-
-
-

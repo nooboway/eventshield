@@ -5,7 +5,7 @@ type Version = 'legacy' | 0
 type Input = {account:WalletAccount;chain:'solana:mainnet';transaction:Uint8Array}
 type Feature<T> = {supportedTransactionVersions:readonly Version[]} & T
 export interface ApprovedIntent {
-  leg?:string;association?:{strategy?:{qty:string;side:string;budget:string;target:string;days:string;fee:string};workflow:'existing'|'open';subaccount:number|null;expectedLots:string|null;position:string;isYes:boolean;blockhash:string;lastValidHeight:number};
+  leg?:string;association?:{strategy?:{qty:string;side:string;budget:string;target:string;days:string;fee:string};workflow:'existing'|'open'|'sale';subaccount:number|null;expectedLots:string|null;position:string;isYes:boolean;blockhash:string;lastValidHeight:number};
   owner:string; market:string; order:string; wire:Uint8Array; validUntil:number
   submission:'rpc'|'venue'; messageId:string
 }
@@ -62,7 +62,3 @@ export async function authorizeIntent(wallet:Wallet,intent:ApprovedIntent,ports:
     ports.persist(intent,'submitted',result.signature)
   }catch(error){ports.persist(intent,'unknown');throw error}
 }
-
-
-
-

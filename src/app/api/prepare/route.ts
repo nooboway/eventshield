@@ -1,3 +1,4 @@
+import {inspectRoutedBuy} from '../../../transactions/routed-buy'
 import {managedContext} from '../../../transactions/jupiter-execution'
 import {inspectOrderCustody} from '../../../transactions/order-custody'
 import {inspectSignatures} from '../../../transactions/signatures'
@@ -63,7 +64,8 @@ export async function POST(req:Request){
     const fee=await c.getFeeForMessage(VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')
     // A venue-supplied destination by itself cannot establish escrow ownership.
     const escrow=expected&&typeof quote?.order==='string'?await escrowForOrder(c,review,quote.order,expected.deposit):undefined
-    const finances=expected?inspectBuyEffects(review,expected,escrow,fee.value):null
+    const routed=Boolean(expected&&build.execution)
+    const finances=expected&&routed?await inspectRoutedBuy(c,review,build,expected,fee.value):expected?inspectBuyEffects(review,expected,escrow,fee.value):null
     if(quote&&expected){
       const quantity=BigInt(quote.contractsMicro??'0')
       if(quotedTarget===undefined||plannedFees===undefined||expected.deposit+plannedFees>expected.budget||
@@ -73,7 +75,7 @@ export async function POST(req:Request){
     const funding=expected?await fundingEvidence(c,expected,fee.value,review.simulationSlot):null
     const exit=holding?await exitApproval(c,review,build,owner,b.position,b.action,holding):null
     const order=build.order as Record<string,unknown>|undefined
-    const custody=order?.orderPubkey&&order.orderAtaPubkey?inspectOrderCustody(review,order):null
+    const custody=expected&&!routed&&order?.orderPubkey&&order.orderAtaPubkey?inspectOrderCustody(review,order):null
     const signatures=inspectSignatures(VersionedTransaction.deserialize(Buffer.from(wire,'base64')))
     return {...review,quote,finances,funding,exit,custody,signatures}
   })
@@ -93,21 +95,3 @@ export async function POST(req:Request){
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

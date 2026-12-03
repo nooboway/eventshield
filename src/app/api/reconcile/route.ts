@@ -45,6 +45,20 @@ export async function GET(req:Request){
      const owner=new PublicKey(query.get('owner')!).toBase58()
      const position=new PublicKey(query.get('position')!).toBase58()
      const market=query.get('market')??''
+     if(query.get('kind')==='jupiter-sale'){
+       const [held,history]=await Promise.allSettled([
+         request<{data:Record<string,unknown>[]}>('/positions?'+new URLSearchParams({ownerPubkey:owner,marketId:market})),
+         orderHistory(owner,order)
+       ])
+       const isYes=query.get('side')==='YES'
+       const holding=held.status==='fulfilled'?held.value.data.find(p=>(p.pubkey??p.positionPubkey)===position&&p.ownerPubkey===owner&&p.marketId===market&&p.isYes===isYes):undefined
+       const status=venue.status==='fulfilled'?(venue.value as {status?:string}|null)?.status:null
+       const chainStatus=chain.status==='fulfilled'?chain.value:null
+       const confirmation=!chainStatus?'unknown':chainStatus.err?'failed':chainStatus.confirmationStatus??'unknown'
+       const evidence=reconcileKeeperSale({owner,order,position,market,isYes},status,history.status==='fulfilled'?history.value:{data:[]},holding)
+       const sale=['confirmed','finalized'].includes(confirmation)?evidence:{...evidence,complete:false,realizedProceedsMicro:null}
+       return Response.json({order,confirmation,association:{sale},asOf:Date.now()},{headers:{'cache-control':'no-store'}})
+     }
      const [holdings,trader,history]=await Promise.all([
        request<{data:Record<string,unknown>[]}>('/positions?'+new URLSearchParams({ownerPubkey:owner,marketId:market})),
        phoenix().trader(owner),orderHistory(owner,order)
@@ -65,8 +79,7 @@ export async function GET(req:Request){
          }
        }catch{ /* Existing venue receipts survive a failed eligibility refresh. */ }
      }
-     const sale=query.get('kind')==='jupiter-sale'?reconcileKeeperSale({owner,order,position,market,isYes:query.get('side')==='YES'},status,history,event):null
-     association={fill,sale,thresholdCoverageBps,currentEvent:event??null,currentPerp:perp??null,phoenixSlot:trader.slot,
+     association={fill,thresholdCoverageBps,currentEvent:event??null,currentPerp:perp??null,phoenixSlot:trader.slot,
        relation:!event?'event holding unavailable':!perp?'no matched perpetuals exposure':'both holdings observed; order-specific attribution requires reconciliation'}
    }
    const evidence=chain.status==='fulfilled'?chain.value:null
@@ -74,9 +87,3 @@ export async function GET(req:Request){
    return Response.json({order,confirmation,association,venue:venue.status==='fulfilled'?venue.value:null,asOf:Date.now()},{headers:{'cache-control':'no-store'}})
  }catch{return Response.json({error:'Invalid recovery identifiers'},{status:400})}
 }
-
-
-
-
-
-

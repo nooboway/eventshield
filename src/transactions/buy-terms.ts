@@ -11,10 +11,11 @@ export function compareBuyTerms(build:Build,terms:BuyTerms,height:number){
  const reasons:string[]=[]
  if(!expiry||BigInt(height)>expiry||meta?.blockhash!==tx.message.recentBlockhash)reasons.push('Transaction validity mismatch')
  if(order?.marketId!==terms.marketId||order?.isYes!==terms.isYes||order?.isBuy!==true)reasons.push('Order side or market unverified')
- if(order?.ownerPubkey!==terms.owner||order?.depositMint!==usdc||unsigned(order?.depositAmount)!==terms.deposit||terms.deposit>terms.budget)reasons.push('Deposit, mint, wallet or budget mismatch')
+ const routed=Boolean(build.execution&&order?.orderAtaPubkey)
+ if(!routed&&(order?.ownerPubkey!==terms.owner||order?.depositMint!==usdc||unsigned(order?.depositAmount)!==terms.deposit||terms.deposit>terms.budget))reasons.push('Deposit, mint, wallet or budget mismatch')
  const required=tx.message.staticAccountKeys.slice(0,tx.message.header.numRequiredSignatures).map(String)
  const declared=order?.requiredSigners
- if(!Array.isArray(declared)||required.some(s=>!declared.includes(s))||required.length!==declared.length)reasons.push('Signer metadata mismatch')
+ if(!routed&&(!Array.isArray(declared)||required.some(s=>!declared.includes(s))||required.length!==declared.length))reasons.push('Signer metadata mismatch')
  const contracts=unsigned(order?.contractsMicro)
  if(!contracts||contracts<=0n)reasons.push('Exact acquisition quantity unavailable')
  for(const id of ['orderPubkey','positionPubkey']){
@@ -22,4 +23,3 @@ export function compareBuyTerms(build:Build,terms:BuyTerms,height:number){
  }
  return {reasons,contractsMicro:contracts?.toString()??null,depositMicro:terms.deposit.toString(),order:order?.orderPubkey,position:order?.positionPubkey,lastValidBlockHeight:expiry?.toString()}
 }
-

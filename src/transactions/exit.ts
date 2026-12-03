@@ -1,3 +1,4 @@
+import {keeperSale} from './keeper-sale'
 import {managedContext} from './jupiter-execution'
 import {Connection,PublicKey,VersionedTransaction} from '@solana/web3.js'
 import {keepVerifiedApproval,messageDigest} from './submission'
@@ -5,6 +6,7 @@ import type {inspectForReview} from './review'
 import type {Build} from '../venues/jupiter'
 type Review=Awaited<ReturnType<typeof inspectForReview>>
 export async function exitApproval(c:Connection,review:Review,build:Build,owner:string,position:string,action:string,holding:Record<string,unknown>){
+ if(action==='sell')return keeperSale(c,review,build,owner,position,holding)
  const reasons:string[]=[],tx=VersionedTransaction.deserialize(Buffer.from(build.transaction!,'base64')),meta=build.txMeta as Record<string,unknown>|undefined
  const lastValidHeight=Number(meta?.lastValidBlockHeight)
  if(meta?.blockhash!==tx.message.recentBlockhash||!Number.isSafeInteger(lastValidHeight)||await c.getBlockHeight('confirmed')>lastValidHeight)reasons.push('Exit validity unavailable')
@@ -51,5 +53,3 @@ export async function exitApproval(c:Connection,review:Review,build:Build,owner:
  const approval=ticket?{owner,market:String(holding.marketId),order:position,wire:build.transaction,validUntil:expires,submission:source==='rpc'?'rpc':'venue',messageId:digest,review:ticket,leg:action+'/'+position}:null
  return {approval,reasons,proceedsMicro:proceeds.toString()}
 }
-
-
