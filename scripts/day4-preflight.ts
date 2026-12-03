@@ -1,3 +1,4 @@
+import {inspectOrderCustody} from '../src/transactions/order-custody'
 import {inspectSignatures} from '../src/transactions/signatures'
 import {PublicKey,TransactionMessage,VersionedTransaction,ComputeBudgetProgram} from '@solana/web3.js'
 import {readRpc,rpcProviders} from '../src/rpc/read'
@@ -54,7 +55,7 @@ async function main(){
    const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
    const results=[]
    for(const [provider] of rpcProviders()){
-    try{results.push(await readRpc(async c=>{const r=await inspectForReview(c,wire,owner.toBase58());return {provider,error:r.simulationError,lookupTables:r.lookupTables,programs:r.instructions.map(i=>i.program),payer:r.feePayer,signers:r.requiredSigners,preSlot:r.preSlot,simulationSlot:r.simulationSlot,inner:r.innerInstructions?.length,tokenEffects:r.tokenEffects}},undefined,provider))}
+    try{results.push(await readRpc(async c=>{const r=await inspectForReview(c,wire,owner.toBase58());return {provider,custody:b.order?inspectOrderCustody(r,b.order as Record<string,unknown>):null,error:r.simulationError,lookupTables:r.lookupTables,programs:r.instructions.map(i=>i.program),payer:r.feePayer,signers:r.requiredSigners,preSlot:r.preSlot,simulationSlot:r.simulationSlot,inner:r.innerInstructions?.length,tokenEffects:r.tokenEffects}},undefined,provider))}
     catch{results.push({provider,error:'Inspection unavailable'})}
    }
    return {diagnosticOnly:true,market:'POLY-1339767',transactionPresent:true,version:tx.version,signatures:inspectSignatures(tx),managedContextPresent:b.execution?.context!==undefined,lookupCount:tx.message.addressTableLookups.length,order:b.order,results}
@@ -62,6 +63,7 @@ async function main(){
  for(const id of ['POLY-701501','POLY-701496','POLY-1339767'])await check(id,()=>request('/markets/'+id))
 }
 void main().catch(()=>{console.error('Preflight stopped');process.exitCode=1})
+
 
 
 
