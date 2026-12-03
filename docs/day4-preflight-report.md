@@ -40,3 +40,32 @@ DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-
 
 Type checking, the full test command and WSL production build passed. No signature, broadcast, swap, deposit or additional funding took place.
 
+
+## Blocker investigation
+
+### OrbitFlare and WSL evidence
+
+The owner confirmed a sponsored Frankfurt mainnet allocation with API-key-only authentication and a 50 requests/second allowance. The owner’s WSL results passed mainnet, connectivity and controlled Helius-to-OrbitFlare failover. Both providers reproduced the same Phoenix registration account sizes and financial effects and the same deposit error. OrbitFlare resolved both Jupiter lookup tables and simulated the funded build when Helius inspection was unavailable. The owner’s later build quoted 6.55 contracts, following an earlier 6.17-contract quote. The latest holdings request failed, so Jupiter holdings are unavailable for that observation.
+
+The targeted repeat of OrbitFlare getTokenAccountsByOwner using the USDC mint filter and confirmed jsonParsed encoding returned one token account and no RPC error. The earlier generic Method failed output did not retain the raw RPC error. There is no evidence of a persistent method restriction. Helius stays primary and OrbitFlare stays available as fallback.
+
+### Phoenix error 0x4001
+
+The independent Helius simulation captured the complete program log array. RegisterTrader, ATA creation and Ember deposit completed within simulation. Instruction 3 entered DepositFunds, made the simulated token transfer and failed at the trader capability check:
+
+```text
+Program log: Capability DepositCollateral, trader flags TraderCapabilityFlags { bits: 0x00000006, capabilities: CAN_PLACE_LIMIT | CAN_PLACE_MARKET }
+Program log: Ensure selected trader capability failed: Trader(CapabilityDenied)
+Program log: DepositFunds: failed to deposit collateral
+Program log: TraderCapabilityDenied: Trader is not permitted to perform this action
+```
+
+Rise 0.11.1 maps decimal 16385 to TraderCapabilityDenied and defines the deposit bit as 16. Its referral status code checks that bit to distinguish registered and activated traders. This is a wallet capability prerequisite. The failed transaction does not persist the simulated intermediate transfer. Phoenix inspection now exposes full logs and surfaces the missing capability. A venue-supported activation or permission grant for this wallet still needs verification. Separate registration alone does not establish deposit eligibility.
+
+### Jupiter routing and custody
+
+An independent 5 USDC build quoted 6.42 contracts (6,420,000 microcontracts). Its execution object contained endpoint and context. The required extra signer remains unidentified. A successful simulation with signature verification disabled cannot establish who supplies its signature or whether direct RPC submission is supported. Preserve the original venue context and keep authorization blocked until that role is independently verified.
+
+The parsed CPI trace sent 5,000,000 USDC units from the wallet’s USDC account to a route account. The routing instruction sent 5,001,717 JupUSD units to a new wallet-owned account. CreateOrder2 created a 204-byte position and a 397-byte order under program 3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp. The ATA CPI used the order public key Gz8ywx44SJtza48hxQWnYYqocExEfxFrgjnyx4AQPZcD as token authority for JupUSD ATA NyKsdmZ1BoDCS2LFRVsUoqfBMD3LkWCG5jh5FrkQtiV, matching orderAtaPubkey in the build. The order instruction transferred 4,996,715 JupUSD units into it, leaving a difference of 5,002 JupUSD units in the observed route flow. The quote separately reported 4,879,200 micro-USD in new size and 109,294 micro-USD in estimated venue/total fees. Those sum to 4,988,494 micro-USD, 8,221 below orderCostUsd. Treat that difference as unreconciled. System CPIs funded four accounts with 7,330,440 lamports total, apart from network and priority fees.
+
+The USDC recipient is a routing destination. The order-owned JupUSD ATA is the simulated custody account. The current approval policy requires stronger protocol and signer evidence and does not authorize this build. The allowlist remains empty. A funded keeper sale and pending-order proceeds reconciliation are still unverified. Phoenix closure requires a position and the withdrawal reserve cannot be certified while the deposit capability is unresolved.

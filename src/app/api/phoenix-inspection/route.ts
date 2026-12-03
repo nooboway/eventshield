@@ -30,8 +30,12 @@ export async function POST(req:Request){
    const result=await readRpc(async c=>{
      const hash=await c.getLatestBlockhash('confirmed'),wire=compileMany(owner,hash.blockhash,ixs)
      const details=await inspectForReview(c,wire,owner)
-     return {sequence,details,lastValidBlockHeight:hash.lastValidBlockHeight,fee:await c.getFeeForMessage((await import('@solana/web3.js')).VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')}
+     const denied=b.action==='deposit'&&details.simulationLogs.some(line=>line.includes('Ensure selected trader capability failed: Trader(CapabilityDenied)'))
+     const blocker=denied?{code:16385,name:'TraderCapabilityDenied',reason:'Trader lacks DepositCollateral. Verify venue-supported wallet activation before preparing a funded deposit.'}:null
+     return {sequence,details,blocker,lastValidBlockHeight:hash.lastValidBlockHeight,fee:await c.getFeeForMessage((await import('@solana/web3.js')).VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')}
    })
    return Response.json(result,{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
+

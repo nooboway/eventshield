@@ -37,7 +37,7 @@ async function main(){
   const register=await ph.register(owner.toBase58())
   const ixs=action==='register'?[register]:[register,...(await ph.deposit(owner.toBase58(),1000000n)).instructions]
   return readRpc(async c=>{const hash=await c.getLatestBlockhash(),r=await inspectForReview(c,compileMany(owner.toBase58(),hash.blockhash,ixs),owner.toBase58())
-   return {programs:r.instructions.map(i=>i.program),error:r.simulationError,preSlot:r.preSlot,simulationSlot:r.simulationSlot,inner:r.innerInstructions?.length,accountSizes:r.effects.map(e=>({address:e.address,before:e.beforeData===null?null:Buffer.from(e.beforeData,'base64').length,after:e.afterData===null?null:Buffer.from(e.afterData,'base64').length,beforeLamports:e.beforeLamports,afterLamports:e.afterLamports}))}},audit,label)
+   return {programs:r.instructions.map(i=>i.program),error:r.simulationError,logs:action==="deposit"?r.simulationLogs:undefined,preSlot:r.preSlot,simulationSlot:r.simulationSlot,inner:r.innerInstructions?.length,accountSizes:r.effects.map(e=>({address:e.address,before:e.beforeData===null?null:Buffer.from(e.beforeData,'base64').length,after:e.afterData===null?null:Buffer.from(e.afterData,'base64').length,beforeLamports:e.beforeLamports,afterLamports:e.afterLamports}))}},audit,label)
  })
  }
  let attempts=0
@@ -61,5 +61,6 @@ async function main(){
  for(const id of ['POLY-701501','POLY-701496','POLY-1339767'])await check(id,()=>request('/markets/'+id))
 }
 void main().catch(()=>{console.error('Preflight stopped');process.exitCode=1})
+
 
 
