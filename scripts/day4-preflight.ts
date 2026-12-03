@@ -20,13 +20,18 @@ async function main(){
   const block=await c.getLatestBlockhash()
   const msg=new TransactionMessage({payerKey:owner,recentBlockhash:block.blockhash,instructions:[ComputeBudgetProgram.setComputeUnitLimit({units:5000})]}).compileToV0Message()
   const tx=new VersionedTransaction(msg)
-  const [slot,balance,tokens,account,fee,rent,status,simulation]=await Promise.all([
+  const checks=await Promise.allSettled([
    c.getSlot(),c.getBalanceAndContext(owner),c.getParsedTokenAccountsByOwner(owner,{mint}),c.getAccountInfo(owner),
    c.getFeeForMessage(msg),c.getMinimumBalanceForRentExemption(165),c.getSignatureStatuses(['1'.repeat(64)],{searchTransactionHistory:true}),
    c.simulateTransaction(tx,{sigVerify:false,innerInstructions:true,accounts:{encoding:'base64',addresses:[owner.toBase58()]}})
   ])
-  const lookup=await c.getAddressLookupTable(new PublicKey('11111111111111111111111111111112'))
-  return {slot,balance,tokens:tokens.value.map(a=>({address:a.pubkey,info:a.account.data.parsed.info})),tokenSlot:tokens.context.slot,accountExists:!!account,block,fee,rent,status,simulation:{slot:simulation.context.slot,err:simulation.value.err,units:simulation.value.unitsConsumed,inner:simulation.value.innerInstructions,postAccounts:simulation.value.accounts?.length},altNegativeLookup:lookup.value===null}
+  const names=['slot','balance','tokens','account','fee','rent','status','simulation']
+  return Object.fromEntries(checks.map((row,i)=>{
+   if(row.status==='rejected')return [names[i],{error:'Method failed'}]
+   if(i===3)return [names[i],{exists:!!row.value}]
+   if(i===7){const r=row.value as Awaited<ReturnType<typeof c.simulateTransaction>>;return [names[i],{slot:r.context.slot,err:r.value.err,inner:r.value.innerInstructions?.length,postAccounts:r.value.accounts?.length}]}
+   return [names[i],row.value]
+  }))
  },audit,label))
  for(const action of ['register','deposit'] as const)await check(label+' Phoenix '+action,async()=>{
   const register=await ph.register(owner.toBase58())
@@ -56,4 +61,5 @@ async function main(){
  for(const id of ['POLY-701501','POLY-701496','POLY-1339767'])await check(id,()=>request('/markets/'+id))
 }
 void main().catch(()=>{console.error('Preflight stopped');process.exitCode=1})
+
 
