@@ -21,6 +21,7 @@ export async function POST(req:Request){
   const b=await req.json(),owner=new PublicKey(b.owner).toBase58()
   const status=await request<{trading_active:boolean}>('/trading-status')
   if(status.trading_active!==true)throw Error('Trading status unavailable')
+  let quotedTarget:bigint|undefined,plannedFees:bigint|undefined
   let terms:BuyTerms|undefined
   let holding:Record<string,unknown>|undefined
   let build
@@ -29,6 +30,7 @@ export async function POST(req:Request){
    const q=new URLSearchParams({id:String(b.id),qty:String(b.qty),side:String(b.side),budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)})
    const a=await analysis(q)
    if(!a.result.suitable||!a.plan)throw Error('Fresh suitability checks failed')
+   quotedTarget=a.plan.desiredNetPayout;plannedFees=a.plan.fees
    terms={owner,marketId:a.market.marketId,isYes:a.side==='YES',deposit:a.plan.cost,budget:decimal(String(b.budget))}
    build=await jupiter.buy(owner,a.market.marketId,a.side==='YES',a.plan.cost)
   }else if(b.action==='buy'){
@@ -39,6 +41,7 @@ export async function POST(req:Request){
    const q=new URLSearchParams({id:String(b.id),qty:row.basePositionUnits.replace('-',''),side:BigInt(row.basePositionLots)>0n?'long':'short',budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)})
    const a=await analysis(q)
    if(!a.result.suitable||!a.plan)throw Error('Fresh suitability checks failed')
+   quotedTarget=a.plan.desiredNetPayout;plannedFees=a.plan.fees
    terms={owner,marketId:a.market.marketId,isYes:a.side==='YES',deposit:a.plan.cost,budget:decimal(String(b.budget))}
    build=await jupiter.buy(owner,a.market.marketId,a.side==='YES',a.plan.cost)
   }else if(b.action==='sell'||b.action==='claim'){
@@ -58,6 +61,12 @@ export async function POST(req:Request){
     // A venue-supplied destination by itself cannot establish escrow ownership.
     const escrow=expected&&typeof quote?.order==='string'?await escrowForOrder(c,review,quote.order,expected.deposit):undefined
     const finances=expected?inspectBuyEffects(review,expected,escrow,fee.value):null
+    if(quote&&expected){
+      const quantity=BigInt(quote.contractsMicro??'0')
+      if(quotedTarget===undefined||plannedFees===undefined||expected.deposit+plannedFees>expected.budget||
+        quantity-expected.deposit-plannedFees<=0n||quantity-expected.deposit-plannedFees-quotedTarget>=10000n)
+        quote.reasons.push('Build quantity and net payout exceed sizing limits or costs are unavailable')
+    }
     const funding=expected?await fundingEvidence(c,expected,fee.value,review.simulationSlot):null
     const exit=holding?await exitApproval(c,review,build,owner,b.position,b.action,holding):null
     return {...review,quote,finances,funding,exit}
@@ -77,6 +86,7 @@ export async function POST(req:Request){
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
 
 

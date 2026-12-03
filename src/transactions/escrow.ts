@@ -17,10 +17,11 @@ export async function escrowForOrder(c:Connection,r:Review,order:string,amount:b
        const ownership=await c.getMultipleAccountsInfoAndContext([authority,new PublicKey(order),new PublicKey(ix.program)],{commitment:'confirmed',minContextSlot:r.simulationSlot})
        const [custody,orderAccount,program]=ownership.value
        if(!program?.executable||!custody?.owner.equals(new PublicKey(ix.program))||!orderAccount?.owner.equals(custody.owner))continue
+       const debits=r.tokenEffects.filter(t=>t.verified&&t.ownerHex===new PublicKey(r.feePayer).toBuffer().toString('hex')&&t.mintHex===account.mintHex&&t.delta===(-amount).toString())
        const transfer=group.instructions.some(inner=>{
          if(!('parsed' in inner)||inner.programId.toBase58()!==token)return false
          const p=inner.parsed
-         return p?.type==='transferChecked'&&p.info?.destination===account.address&&p.info?.mint===mint&&p.info?.authority===r.feePayer&&p.info?.tokenAmount?.amount===amount.toString()
+         return debits.length===1&&ix.accounts.includes(debits[0].address)&&p?.info?.source===debits[0].address&&p?.type==='transferChecked'&&p.info?.destination===account.address&&p.info?.mint===mint&&p.info?.authority===r.feePayer&&p.info?.tokenAmount?.amount===amount.toString()
        })
        if(transfer)return address
      }
@@ -28,3 +29,4 @@ export async function escrowForOrder(c:Connection,r:Review,order:string,amount:b
  }
  return undefined
 }
+

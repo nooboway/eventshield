@@ -31,6 +31,7 @@ async function inspect() {
     tokenRent,sampleTraderRent,closureReserve:null,lamports: sol.value, usdcSlot: accounts.context.slot, usdcAccounts: accounts.value.length,
     microUsdc: microUsdc.toString() },(_,value)=>typeof value==='bigint'?value.toString():value))
 }
-inspect().catch(() => { console.error('RPC account inspection unavailable'); process.exitCode = 1 })
+inspect().catch(error => { console.error('Account inspection unavailable',String(error?.message??'Unknown error').replace(/https?:\/\/\S+/g,'[upstream]')); process.exitCode = 1 })
+
 
 

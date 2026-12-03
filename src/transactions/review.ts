@@ -27,7 +27,7 @@ export async function inspectForReview(connection: Connection, wire: string, own
   })
   const effects = writable.map((key,i) => {
     const pre = before.value[i], post = simulation.value.accounts?.[i]
-    return {address:String(key),beforeLamports:pre?.lamports??null,afterLamports:post?.lamports??null,
+    return {postStateReturned:Array.isArray(simulation.value.accounts)&&i<simulation.value.accounts.length,address:String(key),beforeLamports:pre?.lamports??null,afterLamports:post?.lamports??null,
       beforeProgram:pre?.owner.toString()??null,afterProgram:post?.owner??null,
       beforeData:pre?.data.toString('base64')??null,afterData:post?.data?.[0]??null}
   })
@@ -37,4 +37,5 @@ export async function inspectForReview(connection: Connection, wire: string, own
     preSlot:before.context.slot,simulationSlot:simulation.context.slot,effects,
     tokenEffects:tokenEffects(effects),authorization:'verification-required',signatureVerification:false}
 }
+
 
