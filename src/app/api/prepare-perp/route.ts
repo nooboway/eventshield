@@ -1,3 +1,6 @@
+import {keepVerifiedApproval,messageDigest} from '../../../transactions/submission'
+import {VersionedTransaction} from '@solana/web3.js'
+import {orderHistory} from '../../../venues/order-history'
 import {Side} from '@ellipsis-labs/rise'
 import {PublicKey} from '@solana/web3.js'
 import {jupiter,request} from '../../../venues/jupiter'
@@ -21,7 +24,7 @@ export async function POST(req:Request){
    if(b.workflow!=='open'||typeof b.market!=='string'||!['short','long'].includes(b.side))throw Error('Invalid proposed exposure')
    const ph=phoenix()
    const [orderState,history,positions,state,markets]=await Promise.all([
-     request<{status:string}>('/orders/status/'+order),request<{data:Row[];pagination:{hasNext:boolean}}>('/history?ownerPubkey='+owner),
+     request<{status:string}>('/orders/status/'+order),orderHistory(owner,order),
      jupiter.positions(owner) as Promise<{data:Row[]}>,ph.trader(owner),ph.markets()
    ])
    const a=await analysis(new URLSearchParams({id:b.market,side:b.side,qty:b.qty,budget:b.budget,target:b.target,days:b.days,fee:b.fee}))
@@ -42,8 +45,25 @@ export async function POST(req:Request){
    const ix=await ph.order(owner,'BTC',units,b.side==='long'?Side.Bid:Side.Ask,false)
    const inspection=await readRpc(async c=>{
      const hash=await c.getLatestBlockhash('confirmed'),wire=compile(owner,hash.blockhash,ix)
-     return {order:verifyPhoenixOrder(wire,owner,ix),simulation:await inspectForReview(c,wire,owner)}
+     const orderCheck=verifyPhoenixOrder(wire,owner,ix),simulation=await inspectForReview(c,wire,owner)
+     const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
+     const fee=(await c.getFeeForMessage(tx.message,'confirmed')).value
+     const reasons:string[]=[]
+     if(fee===null||simulation.simulationError||simulation.preSlot!==simulation.simulationSlot||simulation.requiredSigners.join()!==owner)reasons.push('Phoenix simulation, fee or signer unresolved')
+     for(const e of simulation.effects){
+       if(e.beforeLamports===null||e.afterLamports===null||e.beforeProgram!==e.afterProgram||e.beforeLamports-e.afterLamports!==(e.address===owner?fee:0))reasons.push('Unexpected Phoenix account balance change')
+     }
+     if(simulation.tokenEffects.some(t=>!t.verified||t.delta!=='0'))reasons.push('Unexpected token movement')
+     const expires=Date.now()+10000,digest=messageDigest(tx)
+     const expectedLots=(b.side==='long'?sized.lots:-sized.lots).toString()
+     const review=keepVerifiedApproval({owner,digest,expires,lastValidHeight:hash.lastValidBlockHeight,source:'rpc',venue:'phoenix',intent:'open-perp',
+       order,network:'solana:mainnet',effects:{position,market:b.market,expectedLots,subaccount:0,fee,fill,margin:sized.margin.toString()}},reasons)
+     const approval=review?{review,owner,wire,validUntil:expires,market:b.market,order,submission:'rpc',leg:'open-perp/'+order,messageId:digest,
+       association:{workflow:'open',subaccount:0,expectedLots,position,isYes:a.side==='YES',blockhash:hash.blockhash,lastValidHeight:hash.lastValidBlockHeight}}:null
+     return {order:orderCheck,simulation,reasons,approval}
    })
    return Response.json({stage:'resized unsigned order',quantity:units,marginAssumption:'full notional',reserveAssumption:b.reserve,fill,inspection},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
+

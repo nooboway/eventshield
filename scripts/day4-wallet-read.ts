@@ -1,3 +1,4 @@
+import {decodeWithdrawQueueHeader} from '@ellipsis-labs/rise'
 import {phoenix} from '../src/venues/phoenix'
 import { Connection, PublicKey } from '@solana/web3.js'
 
@@ -20,11 +21,16 @@ async function inspect() {
     rpc.getMinimumBalanceForRentExemption(165),rpc.getMinimumBalanceForRentExemption(5360)
   ])
   const registrationAccounts=await rpc.getMultipleAccountsInfoAndContext(registration.accounts.map(a=>new PublicKey(a.address)))
+  // Day 1 exchange snapshot. Require matching deployed ownership before decoding.
+  const queueAddress=new PublicKey('3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K')
+  const queue=await rpc.getAccountInfoAndContext(queueAddress)
+  const withdrawal=queue.value?.owner.toBase58()===registration.programAddress?decodeWithdrawQueueHeader(queue.value.data):null
   console.log(JSON.stringify({ owner: owner.toBase58(), solSlot: sol.context.slot,
-    subaccounts:trader.snapshot.subaccounts.length, registrationSlot:registrationAccounts.context.slot,
+    queueAddress,queueSlot:queue.context.slot,withdrawal,subaccounts:trader.snapshot.subaccounts.length, registrationSlot:registrationAccounts.context.slot,
     registrationAccounts:registration.accounts.map((a,i)=>({address:a.address,role:a.role,exists:!!registrationAccounts.value[i]})),
     tokenRent,sampleTraderRent,closureReserve:null,lamports: sol.value, usdcSlot: accounts.context.slot, usdcAccounts: accounts.value.length,
-    microUsdc: microUsdc.toString() }))
+    microUsdc: microUsdc.toString() },(_,value)=>typeof value==='bigint'?value.toString():value))
 }
 inspect().catch(() => { console.error('RPC account inspection unavailable'); process.exitCode = 1 })
+
 

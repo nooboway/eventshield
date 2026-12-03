@@ -1,3 +1,4 @@
+import {exitApproval} from '../../../transactions/exit'
 import {PublicKey} from '@solana/web3.js'
 import {jupiter,request} from '../../../venues/jupiter'
 import {phoenix} from '../../../venues/phoenix'
@@ -6,6 +7,8 @@ import {inspectForReview} from '../../../transactions/review'
 import {readRpc} from '../../../rpc/read'
 import {keepVerifiedApproval,messageDigest} from '../../../transactions/submission'
 import {VersionedTransaction} from '@solana/web3.js'
+import {fundingEvidence} from '../../../transactions/funding'
+import {escrowForOrder} from '../../../transactions/escrow'
 import {inspectBuyEffects} from '../../../transactions/buy-effects'
 import {compareBuyTerms,type BuyTerms} from '../../../transactions/buy-terms'
 import {decimal} from '../../../risk/engine'
@@ -19,6 +22,7 @@ export async function POST(req:Request){
   const status=await request<{trading_active:boolean}>('/trading-status')
   if(status.trading_active!==true)throw Error('Trading status unavailable')
   let terms:BuyTerms|undefined
+  let holding:Record<string,unknown>|undefined
   let build
   if(b.action==='open-hedge'){
    if(b.mode!=='Simulate')throw Error('Proposed exposure required')
@@ -41,6 +45,7 @@ export async function POST(req:Request){
    const held=await jupiter.positions(owner) as {data:{pubkey?:string;positionPubkey?:string;ownerPubkey:string;claimable:boolean}[]}
    const position=held.data.find(p=>p.ownerPubkey===owner&&(p.pubkey??p.positionPubkey)===b.position)
    if(!position||b.action==='claim'&&position.claimable!==true)throw Error('Position missing or not claimable')
+   holding=position
    build=b.action==='sell'?await jupiter.sell(owner,new PublicKey(b.position).toBase58()):await jupiter.claim(owner,new PublicKey(b.position).toBase58())
   }else throw Error('Unknown operation')
   if(!build.transaction)throw Error('Venue returned no unsigned transaction')
@@ -51,25 +56,32 @@ export async function POST(req:Request){
     const quote=expected?compareBuyTerms(build,expected,await c.getBlockHeight('confirmed')):null
     const fee=await c.getFeeForMessage(VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')
     // A venue-supplied destination by itself cannot establish escrow ownership.
-    const finances=expected?inspectBuyEffects(review,expected,undefined,fee.value):null
-    return {...review,quote,finances}
+    const escrow=expected&&typeof quote?.order==='string'?await escrowForOrder(c,review,quote.order,expected.deposit):undefined
+    const finances=expected?inspectBuyEffects(review,expected,escrow,fee.value):null
+    const funding=expected?await fundingEvidence(c,expected,fee.value,review.simulationSlot):null
+    const exit=holding?await exitApproval(c,review,build,owner,b.position,b.action,holding):null
+    return {...review,quote,finances,funding,exit}
   })
   if(!details.requiredSigners.includes(owner))throw Error('Owner is not a required signer')
   let approval=null
-  if(expected&&details.quote&&details.finances){
+  if(expected&&details.quote&&details.finances&&details.funding){
     const expires=Date.now()+10000
     const digest=messageDigest(VersionedTransaction.deserialize(Buffer.from(wire,'base64')))
     const submission=build.execution?.context!==undefined?'venue':'rpc'
-    const review=keepVerifiedApproval({owner,digest,expires,lastValidHeight:Number(details.quote.lastValidBlockHeight),
+    const review=keepVerifiedApproval({owner,digest,expires,network:'solana:mainnet',venue:'jupiter',intent:b.action,order:String(details.quote.order),effects:{finances:details.finances,funding:details.funding,market:expected.marketId,isYes:expected.isYes,depositMicro:expected.deposit.toString(),subaccount:b.subaccount??null,expectedLots:b.expectedLots??null},lastValidHeight:Number(details.quote.lastValidBlockHeight),
       source:submission==='venue'?'jupiter':'rpc',context:build.execution?.context},
       [...details.quote.reasons,...details.finances.reasons,
-       // Account-specific exit reserve and fill-adjusted suitability must be proven before release.
-       'Funded strategy and recovery reserve verification pending'])
-    if(review)approval={association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
+       ...details.funding.reasons])
+    if(review)approval={leg:[b.action,expected.marketId,b.subaccount??'default',expected.isYes].join('/'),association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
   }
-  return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval},{headers:{'cache-control':'no-store'}})
+  return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
+
+
+
+
 
 
 

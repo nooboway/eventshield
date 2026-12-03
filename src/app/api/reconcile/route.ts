@@ -1,3 +1,5 @@
+import {analysis} from '../../../product/analysis'
+import {orderHistory} from '../../../venues/order-history'
 import {verifiedFill} from '../../../product/fill'
 import {phoenix} from '../../../venues/phoenix'
 import {PublicKey} from '@solana/web3.js'
@@ -30,14 +32,25 @@ export async function GET(req:Request){
      const market=query.get('market')??''
      const [holdings,trader,history]=await Promise.all([
        request<{data:Record<string,unknown>[]}>('/positions?'+new URLSearchParams({ownerPubkey:owner,marketId:market})),
-       phoenix().trader(owner),request<{data:Record<string,unknown>[];pagination:{hasNext:boolean}}>(`/history?ownerPubkey=${owner}`)
+       phoenix().trader(owner),orderHistory(owner,order)
      ])
      const event=holdings.data.find(p=>(p.pubkey??p.positionPubkey)===position&&p.ownerPubkey===owner&&p.marketId===market&&p.isYes===(query.get('side')==='YES'))
      const sub=query.get('subaccount')
      const perp=sub!==null&&/^\d+$/.test(sub)?trader.snapshot.subaccounts.find(s=>s.subaccountIndex===Number(sub))?.positions?.find(p=>p.symbol==='BTC'):null
      const status=venue.status==='fulfilled'?(venue.value as {status?:string}|null)?.status:null
      const fill=verifiedFill({order,position,owner,market,isYes:query.get('side')==='YES'},status,history,event)
-     association={fill,currentEvent:event??null,currentPerp:perp??null,phoenixSlot:trader.slot,
+     let thresholdCoverageBps:string|null=null
+     if(fill&&perp?.basePositionUnits){
+       try{
+         const a=await analysis(new URLSearchParams({id:market,qty:perp.basePositionUnits.replace('-',''),side:BigInt(perp.basePositionLots)>0n?'long':'short',
+           days:query.get('days')??'1',budget:query.get('budget')??'5',target:query.get('target')??'100',fee:query.get('fee')??'0'}))
+         if(a.result.suitable&&a.loss>0n&&(a.side==='YES')===event?.isYes){
+           const net=BigInt(fill.contractsMicro)-BigInt(fill.costMicro)-BigInt(fill.feesMicro)
+           thresholdCoverageBps=(net*10000n/a.loss).toString()
+         }
+       }catch{ /* Existing venue receipts survive a failed eligibility refresh. */ }
+     }
+     association={fill,thresholdCoverageBps,currentEvent:event??null,currentPerp:perp??null,phoenixSlot:trader.slot,
        relation:!event?'event holding unavailable':!perp?'no matched perpetuals exposure':'both holdings observed; order-specific attribution requires reconciliation'}
    }
    const evidence=chain.status==='fulfilled'?chain.value:null
@@ -45,5 +58,7 @@ export async function GET(req:Request){
    return Response.json({order,confirmation,association,venue:venue.status==='fulfilled'?venue.value:null,asOf:Date.now()},{headers:{'cache-control':'no-store'}})
  }catch{return Response.json({error:'Invalid recovery identifiers'},{status:400})}
 }
+
+
 
 

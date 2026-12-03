@@ -14,6 +14,8 @@ export function phoenix() {
     book: (s:string) => c.api.orderbook().getOrderbook(s),
     trader: (s:string) => c.api.traders().getTraderStateSnapshot(s),
     register: (s:string) => c.ixs.buildRegisterTrader({authority:authority(s),marginType:MarginType.Cross}),
+    deposit: (owner:string,amount:bigint)=>c.ixs.buildDepositIxs({authority:authority(owner),amount}),
+    withdraw: (owner:string,amount:bigint)=>c.ixs.buildWithdrawIxs({authority:authority(owner),amount}),
     async order(owner:string, market:string, baseUnits:string, side:Side, reduceOnly:boolean) {
       const sym = symbol(market)
       const orderPacket = await c.orderPackets.buildMarketOrderPacket({symbol:sym,baseUnits,side,
@@ -22,4 +24,5 @@ export function phoenix() {
     }
   }
 }
+
 

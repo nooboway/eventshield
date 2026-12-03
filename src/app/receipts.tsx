@@ -1,8 +1,10 @@
 'use client'
+import {Authorize,type ClientApproval} from './authorize'
 import {useCallback,useEffect,useState} from 'react'
 import {recoveryStore,type RecoveryRecord} from '../product/receipts'
 function OrderEvidence({record}:{record:RecoveryRecord}){
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
+ const [approval,setApproval]=useState<ClientApproval|null>(null)
  const [reserve,setReserve]=useState(''),[terminal,setTerminal]=useState(false)
  async function inspectPerp(){
    setBusy(true)
@@ -11,7 +13,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
      const res=await fetch('/api/prepare-perp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
        ...a?.strategy,owner:record.owner,position:a?.position,order:record.order,market:record.market,workflow:a?.workflow,reserve
      })})
-     setStatus(JSON.stringify(await res.json(),null,2))
+     const data=await res.json();setApproval(data.inspection?.approval??null);setStatus(JSON.stringify({stage:data.stage,quantity:data.quantity,margin:data.marginAssumption,error:data.error,reasons:data.inspection?.reasons},null,2))
    }catch{setStatus('Second-leg inspection unavailable')}
    finally{setBusy(false)}
  }
@@ -34,7 +36,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
  },[record])
  useEffect(()=>{void refresh()},[refresh])
  return <details><summary>{record.market} · {record.state}</summary><p>Order {record.order}</p>
- <button className="secondary" disabled={busy} onClick={refresh}>Check chain and keeper</button><pre role="status">{status}</pre>{terminal&&record.association?.strategy&&<><label>Recovery reserve (USD)<input value={reserve} onChange={e=>setReserve(e.target.value)}/></label><button disabled={busy||!reserve} onClick={inspectPerp}>Inspect resized Phoenix leg</button></>}</details>
+ <button className="secondary" disabled={busy} onClick={refresh}>Check chain and keeper</button><pre role="status">{status}</pre>{terminal&&record.association?.strategy&&<><label>Recovery reserve (USD)<input value={reserve} onChange={e=>setReserve(e.target.value)}/></label><button disabled={busy||!reserve} onClick={inspectPerp}>Inspect resized Phoenix leg</button></>}{approval&&<Authorize approval={approval}/>}</details>
 }
 export function WalletReceipts({owner}:{owner:string}){
  const [snapshot,set]=useState<{owner:string;records:RecoveryRecord[];error?:string}>()
@@ -49,6 +51,7 @@ export function WalletReceipts({owner}:{owner:string}){
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>
  {snapshot.records.map(r=><OrderEvidence key={r.owner+r.messageId} record={r}/>)}</section>
 }
+
 
 
 

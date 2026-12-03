@@ -11,3 +11,8 @@ export async function readRpc<T>(op:(c:Connection)=>Promise<T>, audit?:(row:{pro
 }
 
 
+export function submissionRpc(){
+  const endpoint=process.env.HELIUS_RPC_URL
+  if(!endpoint)throw Error('Submission RPC unavailable')
+  return new Connection(endpoint,'confirmed')
+}
