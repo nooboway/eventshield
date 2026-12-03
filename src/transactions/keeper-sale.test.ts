@@ -46,5 +46,3 @@ it('prepares and recovers a keeper sale without booking proceeds at creation',as
  o.isYes=false;expect((await inspect()).approval).toBeNull();o.isYes=true
  effects[0].afterLamports--;expect((await inspect()).approval).toBeNull()
 })
-
-

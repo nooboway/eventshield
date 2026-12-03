@@ -75,5 +75,3 @@ export async function inspectRoutedBuy(c:Connection,r:Review,b:Build,t:BuyTerms,
  }catch(error){reasons.push(error instanceof Error?error.message:'Incomplete routed effects')}
  return {reasons,walletDebitMicro:debit?.toString()??null,verifiedEscrowCreditMicro:credit?.toString()??null,unallocatedCustodyMicro:residual?.toString()??null,rentLamports:rent}
 }
-
-

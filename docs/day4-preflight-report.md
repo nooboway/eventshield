@@ -78,3 +78,4 @@ JUPITER_VERIFIED_PREDICTION_PROGRAMS=3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvU
 ```
 
 Both Windows and WSL Vercel CLIs reported logged-out status. Automatic approval review rejected starting device login because it can store a persistent credential. The owner action is to run `vercel login` from WSL for the existing EventShield account. Production publication and anonymous route verification remain outstanding. Both runtime execution flags remain disabled. No live signatures, funding, swaps or submissions occurred.
+Anonymous local production smoke checks against implementation 9ee1140 returned HTTP 200 for /, /api/execution, /api/workspace?view=reference and /api/jupiter?view=status. The execution endpoint reported configured=false and authorizationAvailable=false. Jupiter returned trading_active=true. These checks exercised the WSL production build on loopback. Public production access remains unverified.

@@ -58,5 +58,3 @@ export async function keeperSale(c:Connection,r:Review,build:Build,owner:string,
   return {approval:ticket?{owner,market:String(h.marketId),order,wire:build.transaction,validUntil:expires,submission:'venue',messageId:digest,review:ticket,leg:'sell/'+position,association:{workflow:'sale',position,isYes:h.isYes,blockhash:meta.blockhash,lastValidHeight,subaccount:null,expectedLots:null}}:null,reasons:[],effects,proceedsMicro:null}
  }catch(error){return {approval:null,reasons:[error instanceof Error?error.message:'Sale inspection unavailable'],proceedsMicro:null}}
 }
-
-

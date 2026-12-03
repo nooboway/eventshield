@@ -20,4 +20,3 @@ const report=await readRpc(async c=>inspectRoutedBuy(c,r,build,terms,(await c.ge
 console.log(JSON.stringify({order:build.order,report,preSlot:r.preSlot,simulationSlot:r.simulationSlot}))
 }
 run().catch(()=>{console.error('Targeted order inspection unavailable');process.exitCode=1})
-
