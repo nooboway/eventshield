@@ -1,3 +1,4 @@
+import {decodeTrader} from '@ellipsis-labs/rise'
 import {analysis} from '../../../product/analysis'
 import {orderHistory} from '../../../venues/order-history'
 import {verifiedFill} from '../../../product/fill'
@@ -21,6 +22,19 @@ export async function GET(req:Request){
  try{
    const order=new PublicKey(query.get('order')??'').toBase58()
    const sig=query.get('signature')
+   if(query.get('kind')==='phoenix-onboarding'){
+     const owner=new PublicKey(query.get('owner')??'').toBase58()
+     const result=await readRpc(async c=>{
+       const info=await c.getAccountInfoAndContext(new PublicKey(order))
+       const status=sig?(await c.getSignatureStatuses([signatureBase58(sig)],{searchTransactionHistory:true})).value[0]:null
+       const trader=info.value?.owner.toBase58()==='EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih'?decodeTrader(info.value.data):null
+       const belongs=trader?.authority===owner&&trader.key===order&&trader.traderPdaIndex===0&&trader.traderSubaccountIndex===0
+       const flags=belongs?trader.state.flags:null
+       return {confirmation:status?.err?'failed':status?.confirmationStatus??'unknown',capabilityFlags:flags,
+         depositEnabled:flags!==null&&(flags&16)!==0,withdrawEnabled:flags!==null&&(flags&32)!==0,slot:info.context.slot}
+     })
+     return Response.json(result,{headers:{'cache-control':'no-store'}})
+   }
    const [chain,venue]=await Promise.allSettled([
      sig?readRpc(async c=>(await c.getSignatureStatuses([signatureBase58(sig)],{searchTransactionHistory:true})).value[0]):null,
      request('/orders/status/'+order)
@@ -58,6 +72,7 @@ export async function GET(req:Request){
    return Response.json({order,confirmation,association,venue:venue.status==='fulfilled'?venue.value:null,asOf:Date.now()},{headers:{'cache-control':'no-store'}})
  }catch{return Response.json({error:'Invalid recovery identifiers'},{status:400})}
 }
+
 
 
 

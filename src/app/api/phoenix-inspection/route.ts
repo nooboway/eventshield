@@ -1,5 +1,7 @@
-import {PublicKey} from '@solana/web3.js'
-import {Side} from '@ellipsis-labs/rise'
+import {buildOnboarding} from '../../../venues/onboarding'
+import {keepVerifiedApproval,messageDigest} from '../../../transactions/submission'
+import {PublicKey,VersionedTransaction} from '@solana/web3.js'
+import {Side,decodeTrader} from '@ellipsis-labs/rise'
 import {phoenix} from '../../../venues/phoenix'
 import {decimal} from '../../../risk/engine'
 import {compileMany} from '../../../transactions/inspect'
@@ -10,17 +12,18 @@ export async function POST(req:Request){
    if(req.headers.get('origin')!==new URL(req.url).origin)return Response.json({error:'Same origin required'},{status:403})
    const b=await req.json(),owner=new PublicKey(b.owner).toBase58(),p=phoenix()
    const state=await p.trader(owner),sub=state.snapshot.subaccounts.find(s=>s.subaccountIndex===0)
+   const onboarding=b.action==='register'&&!sub?await buildOnboarding(owner):null
    let ixs:Parameters<typeof compileMany>[2],sequence:string[]
    if(b.action==='register'){
      if(sub)throw Error('Already registered')
-     ixs=[await p.register(owner)];sequence=['register trader']
+     ixs=onboarding!.instructions;sequence=['register trader','grant trader capabilities']
    }else if(b.action==='deposit'||b.action==='withdraw'){
      const amount=decimal(String(b.amount))
      if(amount<=0n)throw Error('Positive amount required')
      if(b.action==='withdraw'&&(!sub?.margin?.withdrawableQuoteCollateral||amount>decimal(sub.margin.withdrawableQuoteCollateral.ui)))throw Error('Insufficient verified withdrawable collateral')
      const flow=b.action==='deposit'?await p.deposit(owner,amount):await p.withdraw(owner,amount)
      ixs=flow.instructions;sequence=ixs.map(ix=>Object.entries(flow.named).find(([,v])=>v===ix)?.[0]??'SDK instruction')
-     if(!sub&&b.action==='deposit'){ixs=[await p.register(owner),...ixs];sequence.unshift('register trader')}
+     if(!sub&&b.action==='deposit')throw Error('Complete delegated onboarding before preparing a deposit')
    }else if(b.action==='reduce'){
      const pos=sub?.positions?.find(r=>r.symbol==='BTC')
      if(!pos||!BigInt(pos.basePositionLots)||!pos.basePositionUnits)throw Error('Open BTC position required')
@@ -32,10 +35,31 @@ export async function POST(req:Request){
      const details=await inspectForReview(c,wire,owner)
      const denied=b.action==='deposit'&&details.simulationLogs.some(line=>line.includes('Ensure selected trader capability failed: Trader(CapabilityDenied)'))
      const blocker=denied?{code:16385,name:'TraderCapabilityDenied',reason:'Trader lacks DepositCollateral. Verify venue-supported wallet activation before preparing a funded deposit.'}:null
-     return {sequence,details,blocker,lastValidBlockHeight:hash.lastValidBlockHeight,fee:await c.getFeeForMessage((await import('@solana/web3.js')).VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')}
+     const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
+     const fee=await c.getFeeForMessage(tx.message,'confirmed')
+     let approval=null,capabilityFlags=null
+     if(onboarding){
+       const trader=details.effects.find(e=>e.address===onboarding.trader)
+       const payer=details.effects.find(e=>e.address===owner)
+       const rent=await c.getMinimumBalanceForRentExemption(5360)
+       if(trader?.afterData)capabilityFlags=decodeTrader(Buffer.from(trader.afterData,'base64')).state.flags
+       const valid=details.simulationError===null&&details.requiredSigners.join(',')===[owner,onboarding.onboarder].join(',')&&
+         fee.value!==null&&capabilityFlags===62&&trader?.beforeLamports===null&&trader.afterLamports===rent&&
+         Buffer.from(trader.afterData??'','base64').length===5360&&payer?.beforeLamports!=null&&payer.afterLamports!=null&&
+         payer.beforeLamports-payer.afterLamports===rent+fee.value&&
+         details.effects.every(e=>[owner,onboarding.trader].includes(e.address)||(e.beforeLamports===e.afterLamports&&e.postStateReturned))
+       const digest=messageDigest(tx),expires=Date.now()+10000
+       const ticket=keepVerifiedApproval({owner,digest,expires,lastValidHeight:hash.lastValidBlockHeight,source:'phoenix',
+         delegatedSigner:onboarding.onboarder,context:onboarding.context,venue:'phoenix',intent:'onboarding',
+         order:onboarding.trader,network:'solana:mainnet',effects:{rent,fee:fee.value,capabilityFlags}},valid?[]:['Unverified onboarding effects'])
+       if(ticket)approval={review:ticket,owner,wire,validUntil:expires,market:'Phoenix onboarding',order:onboarding.trader,
+         messageId:digest,submission:'venue',leg:'phoenix-onboarding'}
+     }
+     return {sequence,details,blocker,capabilityFlags,approval,lastValidBlockHeight:hash.lastValidBlockHeight,fee}
    })
    return Response.json(result,{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
 

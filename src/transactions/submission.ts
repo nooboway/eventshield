@@ -1,3 +1,4 @@
+import {submitOnboarding} from '../venues/onboarding'
 import {submissionRpc} from '../rpc/read'
 import {createHash, createPublicKey,verify} from 'node:crypto'
 import {Connection,VersionedTransaction} from '@solana/web3.js'
@@ -22,7 +23,7 @@ export async function submitReviewed(id:string,wire:string){
  if(!signers.some(s=>s.toBase58()===approval.owner))throw Error('Wallet ownership changed')
  for(const [i,key] of signers.entries()){
    const sig=tx.signatures[i]
-   if(approval.source==='jupiter'&&key.toBase58()!==approval.owner&&sig.every(b=>b===0))continue
+   if((approval.source==='jupiter'&&key.toBase58()!==approval.owner||approval.source==='phoenix'&&key.toBase58()===approval.delegatedSigner)&&sig.every(b=>b===0))continue
    const verifier=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),key.toBuffer()]),format:'der',type:'spki'})
    if(!verify(null,tx.message.serialize(),verifier,sig))throw Error('Required signature failed verification')
  }
@@ -30,6 +31,13 @@ export async function submitReviewed(id:string,wire:string){
  if(await c.getBlockHeight('confirmed')>approval.lastValidHeight)throw Error('Blockhash expired')
  if(!currentApproval(id))throw Error('Execution review no longer current')
  consumed.set(id,approval.expires)
+ if(approval.source==='phoenix'){
+   if(!approval.context||typeof approval.context!=='object')throw Error('Missing Phoenix context')
+   const signature=await submitOnboarding(wire,approval.context)
+   const confirmed=await c.getSignatureStatuses([signature],{searchTransactionHistory:true})
+   if(confirmed.value[0]?.err)throw Error('Phoenix onboarding transaction failed')
+   return signature
+ }
  if(approval.source==='jupiter'){
    if(approval.context===undefined)throw Error('Missing original execution context')
    const r=await request<{signature?:string}>('/execute','POST',{signedTransaction:wire,context:approval.context})
@@ -38,6 +46,8 @@ export async function submitReviewed(id:string,wire:string){
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
+
+
 
 
 

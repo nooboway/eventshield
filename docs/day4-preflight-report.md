@@ -83,3 +83,19 @@ Run the unsigned probe from WSL with both execution flags false:
 ```bash
 DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-file=.env.local --import tsx scripts/day4-onboarding.ts
 ```
+
+## Application integration follow-up
+
+The Activity registration action now requests delegated registration, compares the proposed registration with Rise and restricts the capability grant to the exact observed deployment profile. It simulates the transaction, checks the two required signers, rent allocation, payer debit and decoded capability flags, then requests an approval from the existing server gate. Deposit preparation remains separate. The signed-message submission handler supports the distinct Phoenix route and allows only the expected onboarder slot to be absent in that route. Wallet-scoped receipt recovery reads the original signature and independently decodes the funded trader's capability state. Actual Wallet Standard and venue round trips remain unverified. The fixed grant profile intentionally rejects venue address or instruction changes pending review.
+
+A fresh Jupiter unsigned build declared the wallet as its only API requiredSigners entry. The actual v0 message contained two required slots. The wallet slot was empty. AJooF3xRkSx1PUC5Y9dNZHy9LMHcx5xKhPxj4iW4jepf had a valid Ed25519 signature over the exact returned message. The response advertised /api/v1/execute and its context object had a type field. The application now rejects wallet responses that alter existing signature bytes. The signer is pre-signed for this observed build. Its protocol role and the exact production endpoint mapping still require independent confirmation.
+
+The application inspector reports canonical JupUSD ATA derivation, simulated ATA authority and mint, Prediction instruction linkage and order credit versus orderCostUsd. It reads JUPITER_VERIFIED_PREDICTION_PROGRAMS from server configuration, with an empty example default. Order account identity decoding, full route accounting and independent program verification still block approval. No funded Jupiter transaction passed the production gate and no diagnostic review envelope was generated. Keeper-sale reconciliation, funded Phoenix exits, exact reserves and anonymous Day 4 deployment verification remain open.
+
+### Proposed sequential validation after independent review
+
+1. While disabled, validate the production onboarding prepare/recover paths with isolated tests and verify the designated wallet's current balance and account state.
+2. Seek separate approval for registration-only Phoenix onboarding once its application inspection and fee checks pass. Reconcile confirmation, trader authority and both collateral capabilities before considering a deposit.
+3. Reprice and simulate deposit, reduce-only closure and withdrawal. Resolve the withdrawal fee and queue reserve, and separately review any actual deposit.
+4. Require a funded unsigned Jupiter build to pass order identity, custody, signer and route accounting checks and validate the keeper sale and recovery path before requesting any acquisition approval.
+5. Reassess the full strategy with actual balances, margin, exit reserves and the $20 ceiling. Any acquisition, perp entry or exit requires its own approval. Stage 4B remains a no-go.

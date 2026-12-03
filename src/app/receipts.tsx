@@ -21,6 +21,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
    setBusy(true)
    try{
      const query=new URLSearchParams({order:record.order})
+     if(record.leg==='phoenix-onboarding'){query.set('kind','phoenix-onboarding');query.set('owner',record.owner)}
      if(record.association){
        query.set('owner',record.owner);query.set('position',record.association.position);query.set('market',record.market)
        query.set('side',record.association.isYes?'YES':'NO')
@@ -30,7 +31,7 @@ function OrderEvidence({record}:{record:RecoveryRecord}){
      const res=await fetch('/api/reconcile?'+query,{cache:'no-store'})
      const body=await res.json()
      setTerminal(res.ok&&!!body.association?.fill&&['confirmed','finalized'].includes(body.confirmation))
-     setStatus(res.ok?JSON.stringify({confirmation:body.confirmation,venue:body.venue??'unavailable',association:body.association},null,2):body.error)
+     setStatus(res.ok?JSON.stringify(body,null,2):body.error)
    }catch{setStatus('Unable to reconcile. Submission outcome remains unknown.')}
    finally{setBusy(false)}
  },[record])
@@ -51,6 +52,7 @@ export function WalletReceipts({owner}:{owner:string}){
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>
  {snapshot.records.map(r=><OrderEvidence key={r.owner+r.messageId} record={r}/>)}</section>
 }
+
 
 
 

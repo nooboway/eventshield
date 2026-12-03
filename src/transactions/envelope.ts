@@ -1,6 +1,6 @@
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto'
 export type Approval={
- owner:string;digest:string;expires:number;lastValidHeight:number;context?:unknown;source:'rpc'|'jupiter';
+ owner:string;digest:string;expires:number;lastValidHeight:number;context?:unknown;source:'rpc'|'jupiter'|'phoenix';delegatedSigner?:string;
  network:'solana:mainnet';venue:'jupiter'|'phoenix';intent:string;order:string;effects:unknown
 }
 function key(){
@@ -30,3 +30,4 @@ export function unseal(token:string):Approval|null{
    return a.network==='solana:mainnet'&&a.expires>Date.now()?a:null
  }catch{return null}
 }
+

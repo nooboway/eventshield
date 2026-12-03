@@ -40,6 +40,7 @@ export async function authorizeIntent(wallet:Wallet,intent:ApprovedIntent,ports:
     let complete=true
     for(const [i,key] of signers.entries()){
       const signature=signed.signatures[i]
+      if(tx.signatures[i].some(Boolean)&&!equal(tx.signatures[i],signature))throw Error('Wallet changed a pre-existing signature')
       if(intent.submission==='venue'&&key.toBase58()!==intent.owner&&signature.every(b=>b===0)){complete=false;continue}
       const verifier=await crypto.subtle.importKey('raw',new Uint8Array(key.toBytes()),'Ed25519',false,['verify'])
       if(!await crypto.subtle.verify('Ed25519',verifier,new Uint8Array(signature),new Uint8Array(message)))throw Error('Invalid required signature')
@@ -61,6 +62,7 @@ export async function authorizeIntent(wallet:Wallet,intent:ApprovedIntent,ports:
     ports.persist(intent,'submitted',result.signature)
   }catch(error){ports.persist(intent,'unknown');throw error}
 }
+
 
 
 

@@ -1,3 +1,5 @@
+import {inspectOrderCustody} from '../../../transactions/order-custody'
+import {inspectSignatures} from '../../../transactions/signatures'
 import {exitApproval} from '../../../transactions/exit'
 import {PublicKey} from '@solana/web3.js'
 import {jupiter,request} from '../../../venues/jupiter'
@@ -69,7 +71,10 @@ export async function POST(req:Request){
     }
     const funding=expected?await fundingEvidence(c,expected,fee.value,review.simulationSlot):null
     const exit=holding?await exitApproval(c,review,build,owner,b.position,b.action,holding):null
-    return {...review,quote,finances,funding,exit}
+    const order=build.order as Record<string,unknown>|undefined
+    const custody=order?.orderPubkey&&order.orderAtaPubkey?inspectOrderCustody(review,order):null
+    const signatures=inspectSignatures(VersionedTransaction.deserialize(Buffer.from(wire,'base64')))
+    return {...review,quote,finances,funding,exit,custody,signatures}
   })
   if(!details.requiredSigners.includes(owner))throw Error('Owner is not a required signer')
   let approval=null
@@ -80,12 +85,13 @@ export async function POST(req:Request){
     const review=keepVerifiedApproval({owner,digest,expires,network:'solana:mainnet',venue:'jupiter',intent:b.action,order:String(details.quote.order),effects:{finances:details.finances,funding:details.funding,market:expected.marketId,isYes:expected.isYes,depositMicro:expected.deposit.toString(),subaccount:b.subaccount??null,expectedLots:b.expectedLots??null},lastValidHeight:Number(details.quote.lastValidBlockHeight),
       source:submission==='venue'?'jupiter':'rpc',context:build.execution?.context},
       [...details.quote.reasons,...details.finances.reasons,
-       ...details.funding.reasons])
+       ...details.funding.reasons,...(details.custody?.reasons??[])])
     if(review)approval={leg:[b.action,expected.marketId,b.subaccount??'default',expected.isYes].join('/'),association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
   }
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
 
 
