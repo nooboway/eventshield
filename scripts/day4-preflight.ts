@@ -25,7 +25,7 @@ async function main(){
    c.getFeeForMessage(msg),c.getMinimumBalanceForRentExemption(165),c.getSignatureStatuses(['1'.repeat(64)],{searchTransactionHistory:true}),
    c.simulateTransaction(tx,{sigVerify:false,innerInstructions:true,accounts:{encoding:'base64',addresses:[owner.toBase58()]}})
   ])
-  const lookup=await c.getAddressLookupTable(new PublicKey('11111111111111111111111111111111'))
+  const lookup=await c.getAddressLookupTable(new PublicKey('11111111111111111111111111111112'))
   return {slot,balance,tokens:tokens.value.map(a=>({address:a.pubkey,info:a.account.data.parsed.info})),tokenSlot:tokens.context.slot,accountExists:!!account,block,fee,rent,status,simulation:{slot:simulation.context.slot,err:simulation.value.err,units:simulation.value.unitsConsumed,inner:simulation.value.innerInstructions,postAccounts:simulation.value.accounts?.length},altNegativeLookup:lookup.value===null}
  },audit,label))
  for(const action of ['register','deposit'] as const)await check(label+' Phoenix '+action,async()=>{
@@ -41,6 +41,19 @@ async function main(){
  await check('Phoenix SOL book',async()=>{const b=await ph.book('SOL');return {ask:b.asks[0],slot:b.slot}})
  await check('Jupiter status',()=>request('/trading-status'))
  await check('Jupiter holdings',()=>jupiter.positions(owner.toBase58()))
+ await check('funded unsigned Jupiter diagnostic',async()=>{
+   const b=await jupiter.buy(owner.toBase58(),'POLY-1339767',true,5000000n)
+   if(!b.transaction)return {transactionPresent:false}
+   const wire=b.transaction
+   const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
+   const results=[]
+   for(const [provider] of rpcProviders()){
+    try{results.push(await readRpc(async c=>{const r=await inspectForReview(c,wire,owner.toBase58());return {provider,error:r.simulationError,lookupTables:r.lookupTables,programs:r.instructions.map(i=>i.program),payer:r.feePayer,signers:r.requiredSigners,preSlot:r.preSlot,simulationSlot:r.simulationSlot,inner:r.innerInstructions?.length,tokenEffects:r.tokenEffects}},undefined,provider))}
+    catch{results.push({provider,error:'Inspection unavailable'})}
+   }
+   return {diagnosticOnly:true,market:'POLY-1339767',transactionPresent:true,version:tx.version,lookupCount:tx.message.addressTableLookups.length,order:b.order,results}
+ })
  for(const id of ['POLY-701501','POLY-701496','POLY-1339767'])await check(id,()=>request('/markets/'+id))
 }
 void main().catch(()=>{console.error('Preflight stopped');process.exitCode=1})
+
