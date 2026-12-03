@@ -1,0 +1,42 @@
+# EventShield Day 4 funded preflight
+
+**Recommendation. Keep execution disabled.** Helius simulated an actual funded Jupiter build and Phoenix registration without signatures. Jupiter authorization remains blocked by unresolved custody, signer and swap effects. Phoenix collateral deposit failed simulation. OrbitFlare was absent from the WSL environment loaded by the application. The budget cannot yet be certified.
+
+## Providers and deployment
+
+Branch feat/day4-mainnet-validation starts at accepted Day 3 commit 0725e68. ec4ad4a adds server-side OrbitFlare configuration, with Helius first and legacy sponsored RPC last for reads and simulations. Every selected endpoint must return the mainnet genesis hash. The submission configuration continues to use Helius. 9c85eb2 adds the funded Jupiter diagnostic and b46d664 reports method-specific results. Credentials were preserved. No production settings were changed. The previously verified authenticated Day 3 preview reported execution disabled and anonymous access required Vercel authentication. Day 4 deployment and anonymous judge access were not verified. Physical Phantom and Solflare signing capability remains unverified. The server-only approval secret still requires the same securely generated 32-byte base64 key across instances, for a separately authorized live deployment.
+
+Helius verified mainnet identity, confirmed slot (477099393), account information, SOL balance, parsed SPL token accounts, recent blockhash, fee estimation (5,000 lamports), rent (1,488,440 lamports for 165 bytes), signature-status retrieval (null for the diagnostic identifier), v0 lookup resolution and unsigned simulation with both inner instructions and writable post-state. The deliberate primary operation failure reached legacy fallback, whose check failed. Successful failover and provider comparison remain pending because the WSL checkout's .env.local did not supply ORBITFLARE_RPC_URL. No inference about the sponsored service’s capabilities follows from that absence.
+
+## Observed funds and positions
+
+The designated wallet 4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a held 129,122,533 lamports (0.129122533 SOL) and 10.111997 USDC. Confirmed observations were at slots 477099395 and 477099394 respectively. The initialized 165-byte USDC account DEexxBBEP1NMUNPVftbwgF869SF9JJH6PKsSDDZqX75e reported the designated wallet as owner and the mainnet USDC mint. At Phoenix's $66.42 SOL ask the liquid balances were worth approximately $18.69, leaving approximately $1.31 against a $20 mark-to-market ceiling. That valuation does not establish historical funding cost or permission to add funds. Phoenix reported zero trader subaccounts. Jupiter returned no positions.
+
+## Live market and unsigned Jupiter evidence
+
+The $55K downside market POLY-701501 was closed. The $100K upside POLY-701496 and $50K downside POLY-1339767 were open. Eligibility and suitable position size remain unverified. The $50K YES build was a diagnostic, with no intended live trade. Jupiter returned a v0 transaction for a five-USDC deposit with 5.74 quoted contracts and 0.104900 USD estimated fees. Order 14Z8Nw49pMcj81EoaaVc8Ti8VXUzFW8vEnQ9p7LZWKe7 references position 888Y4Ua4crY8cWzuLFJkjX52r7sguMavFDLv3fZ4SrKE. The response uses userPubkey and the transaction declares a second required signer, AJooF3xRkSx1PUC5Y9dNZHy9LMHcx5xKhPxj4iW4jepf.
+
+Helius resolved tables 5zhR4AWyy4pj9G11kaMr2zkCQv2wkujQPonpvEWdH6Sb and 6awx2Pq4uxeHsBcmutEqErz79C4TUg4EQEiBX5T5BVfX. It returned a successful signature-skipping simulation at matching pre/post slot 477099170 and three inner instruction groups. The wallet USDC account decreased by 5,000,000 units. Another USDC account increased by the same amount. Two token account lifecycle changes and a 5,001,250-unit movement in another mint also appeared. Top-level programs included Compute Budget, ATA, Jupiter routing and 3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp. That evidence does not independently prove custody or expected swap and signer relationships. The escrow configuration remains empty. The current immediate-proceeds exit inspector does not authorize a sale that only creates a pending keeper order. Minimum sale quantity, actual proceeds and recovery timing still require verification.
+
+## Phoenix and exit costs
+
+Helius successfully simulated registration, creating the 5,360-byte trader account at 27,879,040 lamports. Wallet debit was 27,884,040 lamports including the 5,000-lamport fee. The combined registration and 1 USDC deposit simulation failed at index 3 with Custom 16385. The deposit root cause and cost remain unresolved. No registered trader or BTC position exists against which to build an actual withdrawal or reduce-only close. The existing SDK paths support unsigned inspection after eligibility is established.
+
+Queue slot 477099270 had zero queued quote lots, remaining budget 1,999,798,252,522 quote lots, withdrawal fee 500,000 and enqueuing fee 500,000 in native units. Confirm the deployed lot conversion and applicability before using them in a USD cost estimate. Neither queue timing nor a registration-rent refund should be budgeted as available cash. At the observed SOL ask, registration plus its fee was about $1.85. A $5 prediction deposit leaves 5.111997 USDC before collateral and recovery costs. Preserve the present SOL and USDC allocation while those costs are unresolved. No additional funding amount, required reserve, suitable first real transaction, or maximum safe capital at risk beyond the $20 testing ceiling is established. Capital actually put at risk by this run was zero.
+
+## Reproduction
+
+From the WSL checkout with both execution flags false and credentials in its own .env.local:
+
+```bash
+cd ~/eventshield-day1
+git switch feat/day4-mainnet-validation
+npm run typecheck
+npm test
+npm run build
+node --env-file=.env.local --import tsx scripts/day4-preflight.ts
+DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-file=.env.local --import tsx scripts/day4-wallet-read.ts
+```
+
+Type checking, the full test command and WSL production build passed. No signature, broadcast, swap, deposit or additional funding took place.
+
