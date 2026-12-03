@@ -16,7 +16,7 @@ export function Authorize({approval}:{approval:ClientApproval}){
      const execute=()=>authorizeIntent(wallet,{...approval,wire:Uint8Array.from(atob(approval.wire),c=>c.charCodeAt(0))},{
        authorized:async()=>{
          if(process.env.NEXT_PUBLIC_LIVE_EXECUTION_ENABLED!=='true'||wallet!==executionWallet())return false
-         const r=await fetch('/api/execution?review='+encodeURIComponent(approval.review),{cache:'no-store'})
+         const r=await fetch('/api/execution',{cache:'no-store',headers:{authorization:'Bearer '+approval.review}})
          return r.ok&&(await r.json()).authorizationAvailable===true
        },
        persist:store.persist,
@@ -34,5 +34,6 @@ export function Authorize({approval}:{approval:ClientApproval}){
  }
  return <div><button disabled={busy} onClick={run}>Authorize reviewed transaction</button><p role="status">{message}</p></div>
 }
+
 
 

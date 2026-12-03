@@ -78,7 +78,7 @@ it.each(['existing','open','declined'])('executes the %s lifecycle through HTTP 
  })
  Object.assign(rpc,{sendRawTransaction:transport})
  await authorizeIntent(wallet,{...a,wire:Buffer.from(a.wire,'base64')},{
-   authorized:async()=>(await (await gate(new Request('http://fixture/api/execution?review='+a.review))).json()).authorizationAvailable,
+   authorized:async()=>(await (await gate(new Request('http://fixture/api/execution',{headers:{authorization:'Bearer '+a.review}}))).json()).authorizationAvailable,
    persist:store.persist,submit:async(_,wire)=>{const response=await submit(post('api/execution',{review:a.review,wire:Buffer.from(wire).toString('base64')}));expect(response.status).toBe(200);return decodeSignature((await response.json()).signature)}
  })
  const record=recoveryStore(storage).list(owner)[0]
@@ -100,7 +100,7 @@ it.each(['existing','open','declined'])('executes the %s lifecycle through HTTP 
  const leg=next.inspection.approval
  const secondWallet=mode==='declined'?{...wallet,features:{'solana:signTransaction':{supportedTransactionVersions:[0],signTransaction:async()=>{throw Error('User declined')}}}} as unknown as Wallet:wallet
  const second=authorizeIntent(secondWallet,{...leg,wire:Buffer.from(leg.wire,'base64')},{
-   authorized:async()=>(await (await gate(new Request('http://fixture/api/execution?review='+leg.review))).json()).authorizationAvailable,
+   authorized:async()=>(await (await gate(new Request('http://fixture/api/execution',{headers:{authorization:'Bearer '+leg.review}}))).json()).authorizationAvailable,
    persist:store.persist,submit:async(_,wire)=>{
      const res=await submit(post('api/execution',{review:leg.review,wire:Buffer.from(wire).toString('base64')}))
      expect(res.status).toBe(200);return decodeSignature((await res.json()).signature)
@@ -125,6 +125,7 @@ it.each(['existing','open','declined'])('executes the %s lifecycle through HTTP 
    expect(observed.confirmation).toBe('confirmed');expect(observed.association.currentPerp.basePositionLots).toBe('50')
  }
 })
+
 
 
 

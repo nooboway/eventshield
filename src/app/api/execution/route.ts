@@ -2,7 +2,9 @@ import {currentApproval,submitReviewed} from '../../../transactions/submission'
 const headers = {'cache-control':'no-store'}
 export async function GET(req:Request) {
   const configured = process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED === 'true'
-  const id=req?new URL(req.url).searchParams.get('review'):null
+  const id=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1]
+  const country=req.headers.get('x-vercel-ip-country')
+  if(process.env.VERCEL&&(!country||['US','KR'].includes(country)))return Response.json({configured,authorizationAvailable:false},{headers})
   return Response.json({configured,authorizationAvailable:!!id&&!!currentApproval(id)}, {headers})
 }
 export async function POST(req:Request) {
@@ -17,4 +19,5 @@ export async function POST(req:Request) {
     return Response.json({signature:await submitReviewed(review,wire)},{headers})
   }catch{return Response.json({error:'Submission unavailable or outcome unknown. Reconcile the original receipt.'},{status:409,headers})}
 }
+
 
