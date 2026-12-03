@@ -33,9 +33,10 @@ export async function inspectForReview(connection: Connection, wire: string, own
   })
   return {version:tx.version,feePayer:String(accounts[0]),requiredSigners:signers,
     instructions,accounts:accounts.map(String),lookupTables:tables.map(t=>String(t.key)),
-    simulationError:simulation.value.err,innerInstructions:simulation.value.innerInstructions??null,
+    simulationLogs:simulation.value.logs??[],simulationError:simulation.value.err,innerInstructions:simulation.value.innerInstructions??null,
     preSlot:before.context.slot,simulationSlot:simulation.context.slot,effects,
     tokenEffects:tokenEffects(effects),authorization:'verification-required',signatureVerification:false}
 }
+
 
 
