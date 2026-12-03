@@ -33,10 +33,7 @@ export async function submitReviewed(id:string,wire:string){
  consumed.set(id,approval.expires)
  if(approval.source==='phoenix'){
    if(!approval.context||typeof approval.context!=='object')throw Error('Missing Phoenix context')
-   const signature=await submitOnboarding(wire,approval.context)
-   const confirmed=await c.getSignatureStatuses([signature],{searchTransactionHistory:true})
-   if(confirmed.value[0]?.err)throw Error('Phoenix onboarding transaction failed')
-   return signature
+   return submitOnboarding(wire,approval.context)
  }
  if(approval.source==='jupiter'){
    if(approval.context===undefined)throw Error('Missing original execution context')
@@ -46,6 +43,7 @@ export async function submitReviewed(id:string,wire:string){
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
+
 
 
 
