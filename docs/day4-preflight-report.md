@@ -69,3 +69,17 @@ An independent 5 USDC build quoted 6.42 contracts (6,420,000 microcontracts). It
 The parsed CPI trace sent 5,000,000 USDC units from the wallet’s USDC account to a route account. The routing instruction sent 5,001,717 JupUSD units to a new wallet-owned account. CreateOrder2 created a 204-byte position and a 397-byte order under program 3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp. The ATA CPI used the order public key Gz8ywx44SJtza48hxQWnYYqocExEfxFrgjnyx4AQPZcD as token authority for JupUSD ATA NyKsdmZ1BoDCS2LFRVsUoqfBMD3LkWCG5jh5FrkQtiV, matching orderAtaPubkey in the build. The order instruction transferred 4,996,715 JupUSD units into it, leaving a difference of 5,002 JupUSD units in the observed route flow. The quote separately reported 4,879,200 micro-USD in new size and 109,294 micro-USD in estimated venue/total fees. Those sum to 4,988,494 micro-USD, 8,221 below orderCostUsd. Treat that difference as unreconciled. System CPIs funded four accounts with 7,330,440 lamports total, apart from network and priority fees.
 
 The USDC recipient is a routing destination. The order-owned JupUSD ATA is the simulated custody account. The current approval policy requires stronger protocol and signer evidence and does not authorize this build. The allowlist remains empty. A funded keeper sale and pending-order proceeds reconciliation are still unverified. Phoenix closure requires a position and the withdrawal reserve cannot be certified while the deposit capability is unresolved.
+
+## Delegated Phoenix onboarding
+
+The official builder example documents build-register-ixs as instruction construction. The fee payer signs a v0 message, and Phoenix adds its onboarder signature after validating the signed request at the separate send endpoint. The trader authority can be identified by public address alone. The documented referral fallback uses a referral code and trader signature. [Builder example](https://github.com/Ellipsis-Labs/rise-public/blob/master/ts/examples/10-builder-onboarding-tx.ts) · [Referral example](https://github.com/Ellipsis-Labs/rise-public/blob/master/ts/examples/09-referral-activation-tx.ts)
+
+The public builder request returned HTTP 200 with the designated wallet as trader authority and fee payer and 128 max positions. The request supplied no credentials, session or referral code. The response contained registration followed by a capability grant with Phoenix onboarder EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z as a read-only signer. The unsigned probe used the installed SDK for trader post-state decoding and Ember deposit construction.
+
+Both unsigned simulations succeeded. Delegated registration produced trader flags 62 and explicitly enabled DepositCollateral and WithdrawCollateral. The wallet paid 27,879,040 lamports in simulated rent and 10,000 in quoted fees, for 27,889,040 total. The combined onboarding and 1 USDC deposit also succeeded, with 1,000,000 native quote units credited and 29,377,480 lamports debited including the additional token-account rent. This resolves 0x4001 in simulation. The combined simulation does not establish that Phoenix accepts additional deposit instructions on its delegated submission endpoint. The production Wallet Standard onboarding review and co-signing route remain pending. Stage 4B remains a no-go.
+
+Run the unsigned probe from WSL with both execution flags false:
+
+```bash
+DAY4_TEST_WALLET_PUBKEY=4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a node --env-file=.env.local --import tsx scripts/day4-onboarding.ts
+```
