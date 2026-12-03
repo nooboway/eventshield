@@ -1,4 +1,4 @@
-import {createPhoenixClient,decodeTrader,type Authority} from '@ellipsis-labs/rise'
+import {decodeTrader,type Authority} from '@ellipsis-labs/rise'
 import {PublicKey,VersionedTransaction} from '@solana/web3.js'
 import {readRpc} from '../src/rpc/read'
 import {compileMany} from '../src/transactions/inspect'
@@ -8,9 +8,14 @@ import {phoenix} from '../src/venues/phoenix'
 async function main(){
  if(process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED==='true'||process.env.NEXT_PUBLIC_LIVE_EXECUTION_ENABLED==='true')throw Error('Disable execution first')
  const wallet=new PublicKey(process.env.DAY4_TEST_WALLET_PUBKEY!).toBase58() as Authority
- const client=createPhoenixClient({ws:false})
- try{
- const build=await client.api.exchange().buildRegisterIxs({traderAuthority:wallet,txFeePayer:wallet,maxPositions:128})
+
+
+ const response=await fetch('https://perp-api.phoenix.trade/v1/exchange/build-register-ixs',{
+   method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout(15000),
+   body:JSON.stringify({traderAuthority:wallet,txFeePayer:wallet,maxPositions:128})
+ })
+ if(!response.ok)throw Error('Phoenix build HTTP '+response.status)
+ const build=await response.json() as {traderPda:string;traderOnboarder:string;instructions:{programId:string;data:number[];keys:{pubkey:string;isSigner:boolean;isWritable:boolean}[]}[]}
  const ixs=build.instructions.map(ix=>({programAddress:ix.programId,data:ix.data,
    accounts:ix.keys.map(k=>({address:k.pubkey,role:Number(k.isSigner)*2+Number(k.isWritable)}))}))
  console.log(JSON.stringify({onboarder:build.traderOnboarder,trader:build.traderPda,instructions:ixs}))
@@ -27,6 +32,7 @@ async function main(){
  })
  console.log(JSON.stringify(result,(_,v)=>typeof v==='bigint'?v.toString():v))
  }
- }finally{client.dispose()}
+
 }
-void main().catch(()=>{console.error('Unsigned onboarding probe failed');process.exitCode=1})
+void main().catch(error=>{console.error(String(error?.message??'Unsigned onboarding probe failed').replace(/https?:\/\/\S+/g,'[endpoint]'));process.exitCode=1})
+
