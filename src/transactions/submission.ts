@@ -23,7 +23,7 @@ export async function submitReviewed(id:string,wire:string){
  if(!signers.some(s=>s.toBase58()===approval.owner))throw Error('Wallet ownership changed')
  for(const [i,key] of signers.entries()){
    const sig=tx.signatures[i]
-   if((approval.source==='jupiter'&&key.toBase58()!==approval.owner||approval.source==='phoenix'&&key.toBase58()===approval.delegatedSigner)&&sig.every(b=>b===0))continue
+   if(approval.source==='phoenix'&&key.toBase58()===approval.delegatedSigner&&sig.every(b=>b===0))continue
    const verifier=createPublicKey({key:Buffer.concat([Buffer.from('302a300506032b6570032100','hex'),key.toBuffer()]),format:'der',type:'spki'})
    if(!verify(null,tx.message.serialize(),verifier,sig))throw Error('Required signature failed verification')
  }
@@ -40,6 +40,7 @@ export async function submitReviewed(id:string,wire:string){
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
+
 
 
 

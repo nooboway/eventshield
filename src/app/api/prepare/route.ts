@@ -86,12 +86,14 @@ export async function POST(req:Request){
     const review=keepVerifiedApproval({owner,digest,expires,network:'solana:mainnet',venue:'jupiter',intent:b.action,order:String(details.quote.order),effects:{finances:details.finances,funding:details.funding,market:expected.marketId,isYes:expected.isYes,depositMicro:expected.deposit.toString(),subaccount:b.subaccount??null,expectedLots:b.expectedLots??null},lastValidHeight:Number(details.quote.lastValidBlockHeight),
       source:submission==='venue'?'jupiter':'rpc',context:build.execution?managedContext(build.execution):undefined},
       [...details.quote.reasons,...details.finances.reasons,
-       ...details.funding.reasons,...(details.custody?.reasons??[])])
+       ...details.funding.reasons,...(details.custody?.reasons??[]),
+       ...(build.execution&&details.signatures.some(s=>s.key!==owner&&s.status!=='valid')?['Managed signer pre-signature is missing or invalid']:[])])
     if(review)approval={leg:[b.action,expected.marketId,b.subaccount??'default',expected.isYes].join('/'),association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
   }
   return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
+
 
 
 
