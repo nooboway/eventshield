@@ -32,34 +32,34 @@ export async function POST(req:Request){
    }else throw Error('Unsupported Phoenix action')
    const result=await readRpc(async c=>{
      const hash=await c.getLatestBlockhash('confirmed'),wire=compileMany(owner,hash.blockhash,ixs)
-     const details=await inspectForReview(c,wire,owner)
+     let details=await inspectForReview(c,wire,owner)
+     for(let i=1;onboarding&&i<6&&details.preSlot!==details.simulationSlot;i++)details=await inspectForReview(c,wire,owner)
      const denied=b.action==='deposit'&&details.simulationLogs.some(line=>line.includes('Ensure selected trader capability failed: Trader(CapabilityDenied)'))
      const blocker=denied?{code:16385,name:'TraderCapabilityDenied',reason:'Trader lacks DepositCollateral. Verify venue-supported wallet activation before preparing a funded deposit.'}:null
      const tx=VersionedTransaction.deserialize(Buffer.from(wire,'base64'))
      const fee=await c.getFeeForMessage(tx.message,'confirmed')
-     let approval=null,capabilityFlags=null
+     let approval=null,capabilityFlags=null,registrationReview=null
      if(onboarding){
        const trader=details.effects.find(e=>e.address===onboarding.trader)
        const payer=details.effects.find(e=>e.address===owner)
        const rent=await c.getMinimumBalanceForRentExemption(5360)
-       if(trader?.afterData)capabilityFlags=decodeTrader(Buffer.from(trader.afterData,'base64')).state.flags
-       const valid=details.simulationError===null&&details.requiredSigners.join(',')===[owner,onboarding.onboarder].join(',')&&
+       const decoded=trader?.afterData?decodeTrader(Buffer.from(trader.afterData,'base64')):null
+       capabilityFlags=decoded?.state.flags??null
+       const valid=details.preSlot===details.simulationSlot&&decoded?.authority===owner&&decoded.key===onboarding.trader&&decoded.traderPdaIndex===0&&decoded.traderSubaccountIndex===0&&trader?.afterProgram===ixs[0].programAddress&&details.tokenEffects.length===0&&details.simulationError===null&&details.requiredSigners.join(',')===[owner,onboarding.onboarder].join(',')&&
          fee.value!==null&&capabilityFlags===62&&trader?.beforeLamports===null&&trader.afterLamports===rent&&
          Buffer.from(trader.afterData??'','base64').length===5360&&payer?.beforeLamports!=null&&payer.afterLamports!=null&&
          payer.beforeLamports-payer.afterLamports===rent+fee.value&&
          details.effects.every(e=>[owner,onboarding.trader].includes(e.address)||(e.beforeLamports===e.afterLamports&&e.postStateReturned))
-       const digest=messageDigest(tx),expires=Date.now()+10000
+       registrationReview={verified:valid,trader:onboarding.trader,accountBytes:5360,rentLamports:rent,feeLamports:fee.value,totalLamports:fee.value===null?null:rent+fee.value,capabilityFlags,signers:details.requiredSigners}
+       const digest=messageDigest(tx),expires=Date.now()+55000
        const ticket=keepVerifiedApproval({owner,digest,expires,lastValidHeight:hash.lastValidBlockHeight,source:'phoenix',
          delegatedSigner:onboarding.onboarder,context:onboarding.context,venue:'phoenix',intent:'onboarding',
          order:onboarding.trader,network:'solana:mainnet',effects:{rent,fee:fee.value,capabilityFlags}},valid?[]:['Unverified onboarding effects'])
        if(ticket)approval={review:ticket,owner,wire,validUntil:expires,market:'Phoenix onboarding',order:onboarding.trader,
          messageId:digest,submission:'venue',leg:'phoenix-onboarding'}
      }
-     return {sequence,details,blocker,capabilityFlags,approval,lastValidBlockHeight:hash.lastValidBlockHeight,fee}
+     return {sequence,details,blocker,capabilityFlags,registrationReview,approval,lastValidBlockHeight:hash.lastValidBlockHeight,fee}
    })
    return Response.json(result,{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
-
-
-

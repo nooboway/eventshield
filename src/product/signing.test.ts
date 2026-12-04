@@ -1,12 +1,12 @@
 import {expect,it,vi} from 'vitest'
-import {Keypair,TransactionMessage,VersionedTransaction} from '@solana/web3.js'
+import {Keypair,TransactionInstruction,TransactionMessage,VersionedTransaction} from '@solana/web3.js'
 import {createPrivateKey,createHash,sign} from 'node:crypto'
 import {authorizeIntent,type ApprovedIntent,type SigningPorts} from './signing'
 import type {Wallet} from '@wallet-standard/base'
 
-function fixture(){
+function fixture(delegated=false){
  const kp=Keypair.generate(), owner=kp.publicKey.toBase58()
- const msg=new TransactionMessage({payerKey:kp.publicKey,recentBlockhash:Keypair.generate().publicKey.toBase58(),instructions:[]}).compileToV0Message()
+ const msg=new TransactionMessage({payerKey:kp.publicKey,recentBlockhash:Keypair.generate().publicKey.toBase58(),instructions:delegated?[new TransactionInstruction({programId:Keypair.generate().publicKey,keys:[{pubkey:Keypair.generate().publicKey,isSigner:true,isWritable:false}],data:Buffer.alloc(0)})]:[]}).compileToV0Message()
  const tx=new VersionedTransaction(msg)
  const intent:ApprovedIntent={owner,market:'fixture',order:'fixture',wire:tx.serialize(),validUntil:Date.now()+5000,submission:'rpc',messageId:createHash('sha256').update(msg.serialize()).digest('hex')}
  const signer=vi.fn(async()=>{
@@ -43,4 +43,17 @@ it('limits sign-and-send to RPC, records intent first, and retains unknown outco
  expect(fallback).not.toHaveBeenCalled();f.states.length=0
  await expect(authorizeIntent(wallet,f.intent,f.ports)).rejects.toThrow('No signature')
  expect(f.states).toEqual(['intent','unknown']);expect(f.ports.submit).not.toHaveBeenCalled()
+})
+it('persists the payer signature of a partial registration before transport and on an unknown response',async()=>{
+ const f=fixture(true),persisted:Uint8Array[]=[]
+ f.intent.submission='venue'
+ f.ports.persist=(_,state,sig)=>{if(state==='signed'||state==='unknown'){expect(sig?.length).toBe(64);persisted.push(sig!)}}
+ f.ports.submit=async(_,wire)=>{
+  const tx=VersionedTransaction.deserialize(wire)
+  expect(tx.signatures[1].every(b=>b===0)).toBe(true)
+  expect(persisted[0]).toEqual(tx.signatures[0])
+  throw Error('Response unavailable')
+ }
+ await expect(authorizeIntent(f.wallet,f.intent,f.ports)).rejects.toThrow('Response unavailable')
+ expect(persisted).toHaveLength(2);expect(persisted[0]).toEqual(persisted[1])
 })

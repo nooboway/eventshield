@@ -1,3 +1,5 @@
+// These venue lifecycle fixtures exercise the underlying workflows in isolation.
+vi.mock('./step1',()=>({permitsApproval:()=>true}))
 import {createHash,randomBytes} from 'node:crypto'
 import {Connection,Keypair,PublicKey,TransactionInstruction,TransactionMessage,VersionedTransaction} from '@solana/web3.js'
 import {afterEach,expect,it,vi} from 'vitest'

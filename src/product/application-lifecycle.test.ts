@@ -1,3 +1,5 @@
+// These venue lifecycle fixtures exercise the underlying workflows in isolation.
+vi.mock('../transactions/step1',()=>({permitsApproval:()=>true}))
 import {decodeSignature} from './signature'
 import {afterEach,expect,it,vi} from 'vitest'
 import {randomBytes} from 'node:crypto'
@@ -125,13 +127,3 @@ it.each(['existing','open','declined'])('executes the %s lifecycle through HTTP 
    expect(observed.confirmation).toBe('confirmed');expect(observed.association.currentPerp.basePositionLots).toBe('50')
  }
 })
-
-
-
-
-
-
-
-
-
-

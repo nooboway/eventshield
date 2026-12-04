@@ -1,3 +1,4 @@
+import {permitsApproval} from './step1'
 import {submitOnboarding} from '../venues/onboarding'
 import {submissionRpc} from '../rpc/read'
 import {createHash, createPublicKey,verify} from 'node:crypto'
@@ -7,12 +8,13 @@ import {seal,unseal,type Approval} from './envelope'
 const consumed=new Map<string,number>()
 export function messageDigest(tx:VersionedTransaction){return createHash('sha256').update(tx.message.serialize()).digest('hex')}
 export function keepVerifiedApproval(approval:Approval,reasons:readonly string[]){
- if(process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED!=='true'||reasons.length)return null
+ if(process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED!=='true'||reasons.length||!permitsApproval(approval))return null
  return seal(approval)
 }
 export function currentApproval(id:string){
  for(const [k,t] of consumed)if(t<=Date.now())consumed.delete(k)
- return process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED==='true'&&!consumed.has(id)?unseal(id):null
+ const a=process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED==='true'&&!consumed.has(id)?unseal(id):null
+ return a&&permitsApproval(a)?a:null
 }
 export async function submitReviewed(id:string,wire:string){
  const approval=currentApproval(id)
@@ -40,11 +42,3 @@ export async function submitReviewed(id:string,wire:string){
  }
  return c.sendRawTransaction(tx.serialize(),{skipPreflight:false,maxRetries:0,preflightCommitment:'confirmed'})
 }
-
-
-
-
-
-
-
-

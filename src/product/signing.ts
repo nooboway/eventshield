@@ -45,13 +45,14 @@ export async function authorizeIntent(wallet:Wallet,intent:ApprovedIntent,ports:
       const verifier=await crypto.subtle.importKey('raw',new Uint8Array(key.toBytes()),'Ed25519',false,['verify'])
       if(!await crypto.subtle.verify('Ed25519',verifier,new Uint8Array(signature),new Uint8Array(message)))throw Error('Invalid required signature')
     }
+    const knownSignature=complete||signers[0].toBase58()===intent.owner?signed.signatures[0]:undefined
+    ports.persist(intent,'signed',knownSignature)
     await check()
-    ports.persist(intent,'signed',complete?signed.signatures[0]:undefined)
     try{
       const signature=await ports.submit(intent,result.signedTransaction)
-      if(signature.length!==64||signature.every(b=>!b)||complete&&!equal(signature,signed.signatures[0]))throw Error('Submission identifier mismatch')
+      if(signature.length!==64||signature.every(b=>!b)||knownSignature&&!equal(signature,knownSignature))throw Error('Submission identifier mismatch')
       ports.persist(intent,'submitted',signature)
-    }catch(error){ports.persist(intent,'unknown',complete?signed.signatures[0]:undefined);throw error}
+    }catch(error){ports.persist(intent,'unknown',knownSignature);throw error}
     return
   }
   if(intent.submission!=='rpc'||!account.features.includes('solana:signAndSendTransaction')||!send?.supportedTransactionVersions.includes(tx.version))throw Error('No compatible wallet submission capability')
