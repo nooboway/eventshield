@@ -115,3 +115,34 @@ The returned informational envelope was:
 ```json
 {"kind":"diagnostic-only","actionable":false,"messageDigest":"fafbc2271ffba0185dadb47303b580dedb2d867dea01fce8f8e402fa8af80aae","owner":"4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a","network":"solana:mainnet","market":"POLY-1339767","order":"31WBX5avKwZdYYV7TGsUD1Ehdd5mcSbkeQbnBEZz4Qz1","depositMicro":"5004090","expires":1796357408082,"lastValidHeight":"455244809","simulationSlot":477233789}
 ```
+
+## Stage 4B Step 1 preparation — delegated registration only
+
+**Status.** Ready for unsigned owner inspection. Activation requires separate owner approval and a deployment-specific server secret. Production serves reviewed code 6adc86d at [EventShield](https://eventshield-eta.vercel.app). Vercel confirmed that revision in deployment metadata. Anonymous HTTPS requests returned 200 for /, /api/execution, /api/workspace?view=reference and /api/jupiter?view=status. The two execution flags are false.
+
+The separate [Step 1 mobile site](https://eventshield-step1.vercel.app) serves b3012c6 in project eventshield-step1. Vercel confirmed the project and revision. The landing page, disabled execution status, unsigned registration and read-only recovery routes were tested anonymously. A physical phone and wallet approval dialog have not been tested.
+
+| Proposed mainnet effect | Refreshed evidence |
+|---|---|
+| Wallet | 4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a |
+| Balances | 0.129122533 SOL at slot 477260135 and 10.111997 USDC at slot 477260137 |
+| Trader before registration | Absent at slot 477260138 |
+| Account creation | 5,360-byte Phoenix trader aKGTNdvaDCU2xRizpvUyK4C4N7a7hU1SJNVmPUmKLaB, PDA index 0, subaccount 0, capacity 128 |
+| Rent and fee | 27,879,040 lamports rent plus 10,000 lamports network fee |
+| Total wallet debit | **27,889,040 lamports (0.027889040 SOL)**. USDC movement zero. Expected remaining SOL 0.101233493 |
+| Unsigned simulation | Slot 477260424, verified. Phoenix RegisterTrader and SetTraderCapability, final flags 62 |
+| Required signers | Wallet as fee payer and Phoenix delegated onboarder EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z |
+
+The server checks both instruction layouts against the installed SDK or pinned grant, decodes authority and indices from simulated state, checks the same-slot account effects and exact payer expenditure, and checks scope both at ticket issuance and redemption. The restriction requires the isolated production domain, designated wallet, trader, delegated signer, exact rent, fee, flags, context and onboarding intent. Other wallets and actions fail the server check. The grant targets limit orders, market orders, risk-increasing and risk-reducing trades, deposits and withdrawals. Registration grants capabilities only. Deposit and all other financial instructions are excluded.
+
+The wallet path verifies the approved message and Ed25519 payer signature, persists the payer signature before transport, and leaves the Phoenix signature slot empty. Submission verifies the envelope, digest, wallet signature and block height, then directs only the verified registration context to Phoenix for co-signing. The payer signature remains the transaction identifier after co-signing. Unknown responses retain that identifier and the trader address. Actual Phoenix acceptance and confirmation await separately authorized execution.
+
+The Jupiter buy handler binds depositMicro to the full approved base-unit amount and includes simulated walletDebitMicro in the authenticated effects. For the accepted Day 4A example these were both 5004090. The message digest also binds the actual transaction. Step 1 disallows all Jupiter tickets.
+
+**Owner rehearsal now.** Open the Step 1 URL inside Phantom, connect the designated wallet, select Activity → Inspect Phoenix collateral or closure → Register trader → Inspect unsigned transaction. Compare the total, account, two signers and capabilities against this report. Stop after inspection.
+
+**Environment.** The isolated project has persisted EVENTSHIELD_EXECUTION_SCOPE=phoenix-registration-step1, EVENTSHIELD_LIVE_EXECUTION_ENABLED=false and NEXT_PUBLIC_LIVE_EXECUTION_ENABLED=false. Its HELIUS_RPC_URL configuration slot uses the public mainnet RPC URL. Existing provider credentials are preserved. Vercel exposes its system project domain. EVENTSHIELD_APPROVAL_SECRET is absent. Automatic approval review declined creating and storing a new persistent credential without explicit owner authorization. The required value is 32 cryptographically random bytes encoded in standard base64, stored as a sensitive server-only Production variable on eventshield-step1. Do not share the value in chat. After explicit owner activation approval, provision the secret, change both flags only on eventshield-step1, redeploy that project, and refresh registration inspection. A changed expenditure or capability grant requires review. Disable both flags and redeploy the isolated project after the single step.
+
+**Recovery.** In the same wallet browser and site origin, reopen Activity → Execution receipts → Check chain and keeper. An unknown outcome requires checking the saved payer signature and designated trader account before any retry. A successful registration requires confirmed or finalized status, the designated authority and expected flags 62. The read-only pre-registration recovery check returned unknown confirmation, null capability flags and both collateral permissions false. Preserve local storage and the original receipt. If the browser has lost storage, inspect the original signature and trader account directly before proceeding.
+
+WSL type checking, all 72 tests in 28 files and the production build passed. Regression tests cover scope at issue and redemption, wrong owner/action/domain/fee, and preservation of the fee-payer signature after an ambiguous partial-signature submission. All signing in tests used synthetic keys. No live wallet signature, Phoenix submission, deposit, purchase, funding or broadcast occurred.
