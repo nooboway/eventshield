@@ -79,3 +79,39 @@ JUPITER_VERIFIED_PREDICTION_PROGRAMS=3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvU
 
 Both Windows and WSL Vercel CLIs reported logged-out status. Automatic approval review rejected starting device login because it can store a persistent credential. The owner action is to run `vercel login` from WSL for the existing EventShield account. Production publication and anonymous route verification remain outstanding. Both runtime execution flags remain disabled. No live signatures, funding, swaps or submissions occurred.
 Anonymous local production smoke checks against implementation 9ee1140 returned HTTP 200 for /, /api/execution, /api/workspace?view=reference and /api/jupiter?view=status. The execution endpoint reported configured=false and authorizationAvailable=false. Jupiter returned trading_active=true. These checks exercised the WSL production build on loopback. Public production access remains unverified.
+
+## Independent market identity and public deployment
+
+### Market identity
+
+The Prediction program stores a 32-character string in Order and Position. For POLY-1339767, MD5 of the literal UTF-8 ID is 9518800d16bfbb6ae89ef8e56185255f. SHA-256 is 104ce6850dab7d95ebd51951776c2b4b79c77e9c179dfbf9d01c426c47f03863. Neither yields the observed key. Across the three rows below, MD5, SHA-256, SHA3-256, SHA-512 and BLAKE2s-256 contained no matching digest substring for the exact ID, its lowercase form or its unprefixed form. This rules out those candidates only. The published API describes marketIdHash as a hashed identifier. No reproducible recipe was established from the program interface, public CLI documentation or client schemas reviewed. [Official Jupiter API schema](https://github.com/jup-ag/docs/blob/main/openapi-spec/prediction/prediction.yaml) · [Official CLI](https://github.com/jup-ag/cli/blob/main/docs/predictions.md)
+
+The production check uses Jupiter’s position-by-address index and finalized Solana accounts. It filters the Prediction program for the Position discriminator and exact length-prefixed market key, decodes the account owner, trader, key and side, and looks up two pre-existing positions belonging to different holders through GET /positions/{pubkey}. Each indexed address, trader, side, market key and human-readable market ID must agree. The requesting trader is excluded. Configured pins can reject a conflict but cannot establish identity by themselves. Public names still depend on Jupiter’s historical index. This is an application verification procedure using official data sources, independent of the current order response.
+
+| Public market ID | Finalized account market key | Position address | Slot |
+|---|---|---|---:|
+| POLY-1339767 | 16350a28982972e54400a825de66b4d8 | BmNVPtYJzyeTNqffs9wj9SBHoGGU1xp5HaqtKTU5eqh and fBFEQWJ71tZ7FYaXVFdZwCq4JSdv8MUw3Uo99ALNjaX | 477231429 |
+| POLY-7512032-1 | 1c26078dd1708bf4b074431204c28710 | AFK9RbENbz5qHyWPF1rttobCtGddsawtLBUnm1P55vAV | 477231011 |
+| POLY-7551093-1 | 53270fcb516aa80ee842acc870583321 | BqnQYN1cm2Zrg2bT3Gk8sDuA4JY3WtPZATXHJ83wbYq3 | 477231013 |
+
+The two comparison markets belonged to distinct events and were located through historical trades and holdings. Their finalized keys were decoded directly from RPC account data. The verifier rejects a genuine key identifying a different public market, mismatched account bytes, and duplicate holders. Markets without sufficient independent witnesses remain ineligible.
+
+### Verification
+
+The funded unsigned order DYATZ9cNyW55vcnVptemQEbPenyf7ojBmZZHizrp1Aom passed the routed transaction inspector at slot 477231424 with zero reasons. The diagnostic harness for the full gate calls the application's production POST preparation handler, including suitability, funding, sizing, managed context and signature checks. A successful disabled-mode review returns an informational JSON object containing the message digest, owner, market, order, expiry, simulation slot and spending limit. It contains no signed message or submission credential.
+
+WSL type checking, 70 tests across 27 files, and the production build passed. Sources include src/transactions/market-key.ts, src/transactions/market-key.test.ts, src/transactions/routed-buy.ts, src/app/api/prepare/route.ts, scripts/day4-market-keys.ts and scripts/day4-market-review.ts. The production handler retries the same unsigned wire on a slot mismatch, with a maximum of six inspections and the original equality requirement intact.
+
+### Public release
+
+Authenticated WSL account nooboway linked the clean tracked archive of reviewed revision 769e296 to the existing nooboway/eventshield project. The linked project ID matched prj_PgPEIxyAN8dgK5JRxiKg04v15i95. The build and runtime overrides explicitly set both execution flags to false. The canonical production alias is [EventShield](https://eventshield-eta.vercel.app). Anonymous HTTPS requests returned HTTP 200 for the landing page, /api/execution, /api/jupiter?view=status and /api/workspace?view=reference. The execution endpoint returned configured=false and authorizationAvailable=false. Jupiter returned trading_active=true and the reference endpoint returned price 52167. The market-identity patch is a subsequent revision for review.
+
+### Full production gate result
+
+The complete POST /api/prepare handler subsequently passed for an unsigned funded build at simulation and pre-state slot 477233789. The diagnostic scenario used a hypothetical 0.0015 BTC long, a 27-day horizon, a 5.01 USDC spending limit and an assumed strategy fee of zero. Binance history returned no_prior_touch_verified. Earlier incomplete or stale histories prevented preparation. The successful run returned empty rejection lists for quote, finances and funding, 6.18 contracts, a wallet debit of 5.004090 USDC, custody credit of 5.000268 JupUSD, and no execution approval.
+
+The returned informational envelope was:
+
+```json
+{"kind":"diagnostic-only","actionable":false,"messageDigest":"fafbc2271ffba0185dadb47303b580dedb2d867dea01fce8f8e402fa8af80aae","owner":"4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a","network":"solana:mainnet","market":"POLY-1339767","order":"31WBX5avKwZdYYV7TGsUD1Ehdd5mcSbkeQbnBEZz4Qz1","depositMicro":"5004090","expires":1796357408082,"lastValidHeight":"455244809","simulationSlot":477233789}
+```

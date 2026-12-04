@@ -1,3 +1,4 @@
+import {verifyMarketKey} from './market-key'
 import {PublicKey,VersionedTransaction,type Connection} from '@solana/web3.js'
 import type {Build} from '../venues/jupiter'
 import type {BuyTerms} from './buy-terms'
@@ -9,6 +10,7 @@ const manifest='MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms'
 const hex=(s:string)=>new PublicKey(s).toBuffer().toString('hex')
 export async function inspectRoutedBuy(c:Connection,r:Review,b:Build,t:BuyTerms,fee:number|null){
  const reasons:string[]=[],o=b.order as Record<string,unknown>
+ let marketIdentity:Awaited<ReturnType<typeof verifyMarketKey>>|null=null
  let debit:bigint|null=null,credit:bigint|null=null,residual:bigint|null=null,rent=0
  try{
   if(o.marketId!==t.marketId||o.userPubkey!==t.owner||o.isYes!==t.isYes||o.isBuy!==true||t.deposit>t.budget)throw Error('Wallet, market, side or budget mismatch')
@@ -16,9 +18,7 @@ export async function inspectRoutedBuy(c:Connection,r:Review,b:Build,t:BuyTerms,
   if(amount<=0n||price<=0n||price>1000000n||quantity<=0n||amount>t.deposit)throw Error('Order funding or price outside bounds')
   const position=String(o.positionPubkey),order=String(o.orderPubkey),marketKey=String(o.marketIdHash)
   inspectIdentity(r,o,{owner:t.owner,marketKey,position,yes:t.isYes,buy:true,quantity:String(quantity),price:String(price),deposit:String(amount)})
-  // A market alias from the same build cannot independently resolve the API market.
-  const mappings:Record<string,string>=JSON.parse(process.env.JUPITER_VERIFIED_MARKET_HASHES??'{}')
-  if(!Object.hasOwn(mappings,t.marketId)||mappings[t.marketId]!==marketKey)reasons.push('Independent market identifier mapping unavailable')
+  marketIdentity=await verifyMarketKey(c,t.marketId,marketKey,t.owner)
   if(!process.env.JUPITER_VERIFIED_PREDICTION_PROGRAMS?.split(',').map(x=>x.trim()).includes(prediction))reasons.push('Prediction program disabled by configuration')
   const programs=r.instructions.map(i=>i.program)
   if(programs.join()!==[compute,compute,associated,swap,prediction].join()||r.simulationError||r.preSlot!==r.simulationSlot||!r.innerInstructions||r.feePayer!==t.owner||r.requiredSigners.length!==2||!b.execution?.context||inspectSignatures(VersionedTransaction.deserialize(Buffer.from(b.transaction!,'base64'))).some(s=>s.key!==t.owner&&s.status!=='valid'))throw Error('Unverified build, simulation or signer')
@@ -73,5 +73,5 @@ export async function inspectRoutedBuy(c:Connection,r:Review,b:Build,t:BuyTerms,
   residual=credit-quantity*price/1000000n-BigInt(String(o.estimatedTotalFeeUsd))
   if(residual<0n)throw Error('Quote allocation exceeds custody credit')
  }catch(error){reasons.push(error instanceof Error?error.message:'Incomplete routed effects')}
- return {reasons,walletDebitMicro:debit?.toString()??null,verifiedEscrowCreditMicro:credit?.toString()??null,unallocatedCustodyMicro:residual?.toString()??null,rentLamports:rent}
+ return {reasons,marketIdentity,walletDebitMicro:debit?.toString()??null,verifiedEscrowCreditMicro:credit?.toString()??null,unallocatedCustodyMicro:residual?.toString()??null,rentLamports:rent}
 }

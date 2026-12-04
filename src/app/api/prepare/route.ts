@@ -59,7 +59,11 @@ export async function POST(req:Request){
   const wire=build.transaction
   const expected=terms
   const details=await readRpc(async c=>{
-    const review=await inspectForReview(c,wire,owner)
+    let review=await inspectForReview(c,wire,owner)
+    // Retry the same unsigned message only when the RPC snapshots crossed a slot boundary.
+    for(let attempt=1;expected&&build.execution&&attempt<6&&review.preSlot!==review.simulationSlot;attempt++){
+      review=await inspectForReview(c,wire,owner)
+    }
     const quote=expected?compareBuyTerms(build,expected,await c.getBlockHeight('confirmed')):null
     const fee=await c.getFeeForMessage(VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message,'confirmed')
     // A venue-supplied destination by itself cannot establish escrow ownership.
@@ -80,18 +84,22 @@ export async function POST(req:Request){
     return {...review,quote,finances,funding,exit,custody,signatures}
   })
   if(!details.requiredSigners.includes(owner))throw Error('Owner is not a required signer')
+  let diagnosticReview=null
   let approval=null
   if(expected&&details.quote&&details.finances&&details.funding){
     const expires=Date.now()+10000
     const digest=messageDigest(VersionedTransaction.deserialize(Buffer.from(wire,'base64')))
     const submission=build.execution?'venue':'rpc'
+    const reasons=[...details.quote.reasons,...details.finances.reasons,...details.funding.reasons,...(details.custody?.reasons??[]),
+      ...(build.execution&&details.signatures.some(s=>s.key!==owner&&s.status!=='valid')?['Managed signer pre-signature is missing or invalid']:[])]
+    if(!reasons.length&&process.env.EVENTSHIELD_LIVE_EXECUTION_ENABLED!=='true'&&process.env.NEXT_PUBLIC_LIVE_EXECUTION_ENABLED!=='true'){
+      diagnosticReview={kind:'diagnostic-only',actionable:false,messageDigest:digest,owner,network:'solana:mainnet',market:expected.marketId,order:details.quote.order,depositMicro:expected.deposit.toString(),expires,lastValidHeight:details.quote.lastValidBlockHeight,simulationSlot:details.simulationSlot}
+    }
     const review=keepVerifiedApproval({owner,digest,expires,network:'solana:mainnet',venue:'jupiter',intent:b.action,order:String(details.quote.order),effects:{finances:details.finances,funding:details.funding,market:expected.marketId,isYes:expected.isYes,depositMicro:expected.deposit.toString(),subaccount:b.subaccount??null,expectedLots:b.expectedLots??null},lastValidHeight:Number(details.quote.lastValidBlockHeight),
       source:submission==='venue'?'jupiter':'rpc',context:build.execution?managedContext(build.execution):undefined},
-      [...details.quote.reasons,...details.finances.reasons,
-       ...details.funding.reasons,...(details.custody?.reasons??[]),
-       ...(build.execution&&details.signatures.some(s=>s.key!==owner&&s.status!=='valid')?['Managed signer pre-signature is missing or invalid']:[])])
+      reasons)
     if(review)approval={leg:[b.action,expected.marketId,b.subaccount??'default',expected.isYes].join('/'),association:{strategy:b.action==='open-hedge'?{qty:String(b.qty),side:b.side,budget:String(b.budget),target:String(b.target),days:String(b.days),fee:String(b.fee)}:undefined,workflow:b.action==='buy'?'existing':'open',subaccount:b.subaccount??null,expectedLots:b.expectedLots??null,position:details.quote.position,isYes:expected.isYes,blockhash:VersionedTransaction.deserialize(Buffer.from(wire,'base64')).message.recentBlockhash,lastValidHeight:Number(details.quote.lastValidBlockHeight)},owner,market:expected.marketId,order:details.quote.order,wire,validUntil:expires,submission,messageId:digest,review}
   }
-  return Response.json({stage:'transaction prepared',asOf:Date.now(),details,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
+  return Response.json({stage:'transaction prepared',asOf:Date.now(),details,diagnosticReview,approval:approval??details.exit?.approval??null},{headers:{'cache-control':'no-store'}})
  }catch(e){return Response.json({error:String(e instanceof Error?e.message:e).replace(/https?:\/\/\S+/g,'[upstream]')},{status:400})}
 }
