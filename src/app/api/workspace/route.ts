@@ -1,6 +1,6 @@
 import {readRpc} from '../../../rpc/read'
 import {PublicKey} from '@solana/web3.js'
-import {analysis,discovery,reference} from '../../../product/analysis'
+import {analysis,discovery,reference,simulationReference} from '../../../product/analysis'
 import {phoenix} from '../../../venues/phoenix'
 import {jupiter} from '../../../venues/jupiter'
 import {portfolio} from '../../../risk/portfolio'
@@ -13,7 +13,7 @@ export async function GET(req:Request){
  if(restricted&&['analysis','events','positions'].includes(view??''))return Response.json({error:'Prediction data restricted in this region'},{status:403})
  try{
  let data:unknown
- if(view==='reference')data=await reference()
+ if(view==='reference')data=q.get('sample')==='1'?await simulationReference():await reference()
  else if(view==='analysis')data=await analysis(q)
  else if(view==='events')data=await discovery()
  else if(view==='positions')data=await jupiter.positions(new PublicKey(q.get('owner')||'').toBase58())

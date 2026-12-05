@@ -27,16 +27,17 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
  useEffect(()=>{const timer=setInterval(()=>tick(n=>n+1),15000);return()=>clearInterval(timer)},[])
  const ref=useRead<{price:string;at:number}>('view=reference&sample=1&r='+Math.floor(clock/4))
  const [step,S]=useState(0),[direction,D]=useState(seed?.side??'long'),[qty,Q]=useState(seed?.qty??'0.1')
+ const [move,M]=useState(8)
  const [manual,F]=useState(seed?.reference??''),[entry,E]=useState(seed?.entry??''),[adverse,A]=useState(''),[closing,C]=useState(''),[extreme,X]=useState(''),[leverage,L]=useState('2')
  const [marketId,I]=useState(''),[target,T]=useState('50'),[budget,B]=useState('100'),[mode,V]=useState('Coverage'),[anchor,K]=useState(60000),[source,Z]=useState(seed?.observed?'Phoenix position snapshot':'')
- const reference=manual||ref.data?.price||'60000',down=direction==='long',suggested=String(Math.max(1,Math.round(Number(reference)*(down?0.92:1.08))))
+ const reference=manual||ref.data?.price||'60000',down=direction==='long',suggested=String(Number((Number(reference)*(1+(down?-move:move)/100)).toFixed(6)))
  const adversePrice=adverse||suggested,exitPrice=closing||adversePrice
  const r=positive(reference),e=positive(entry||reference),q=positive(qty,4),ap=positive(adversePrice),exit=positive(exitPrice)
  const p:Exposure|null=r&&e&&q?{asset:'BTC',reference:r,entry:seed?.observed&&!entry?null:e,lots:q*(down?1n:-1n),exponent:4,liquidation:null}:null
  const loss=p&&ap?-value(p,ap-p.reference):null
  const portfolio=p?exposure(p):null
- const markets=useRead<Market[]>(step?'view=events&sample=1':'')
- const live=(markets.data??[]).filter(m=>{const rule=m.rulesPrimary&&parseRule(m);return !!(p&&rule&&protectiveSide(rule,p))})
+ const markets=useRead<(Market&{pricing?:{buyYesPriceUsd?:string;buyNoPriceUsd?:string}})[]>(step?'view=events&sample=1':'')
+ const live=(markets.data??[]).filter(m=>{const rule=m.rulesPrimary&&parseRule(m);const side=p&&rule&&protectiveSide(rule,p);return !!(side&&rule&&ap&&m.status==='open'&&m.tradable!==false&&Number(m.closeTime)>Date.now()/1000&&outcome(rule,side,{price:ap,complete:true,priorTouch:'no'})===true)})
  const now=Date.UTC(2026,11,1)/1000,end=now+86400
  const fixtures=[0.05,0.1].map((distance,i)=>{
  const price=Math.max(1,Math.round(anchor*(1+(down?-distance:distance))))
@@ -61,18 +62,31 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
  const row=p&&plan&&rule&&side&&exit&&pathValid?scenario(p,exit,plan,outcome(rule,side,{price:observation,complete:true,priorTouch:fixture?'unknown':evidence!.result.horizon.priorTouch}),'Aligned Phoenix and Binance scenario'):null
  const win=p&&plan&&ap?scenario(p,ap,plan,true,'Conditional win'):null,lose=p&&plan&&ap?scenario(p,ap,plan,false,'Conditional loss'):null
  const bank=positive(leverage)
+ const pct=r&&ap?Number((ap-r)*(down?-10000n:10000n)/r)/100:0
+ function selectMove(n:number){M(n);A('');C('')}
+ const adverseHint=!ap?'Enter a positive BTC price.':down?'For a long, enter a price below the current reference.':'For a short, enter a price above the current reference.'
+
  return <section className="guide explorer"><small>Unsigned strategy simulation · BTC perpetual</small><h2>{step?'Select and size your protection':'Define the trade you want to protect'}</h2>
- <div className="controls"><label>Direction<select value={direction} onChange={ev=>{D(ev.target.value);I('');A('');C('')}}><option>long</option><option>short</option></select></label>{numberField('Position size · BTC',qty,Q)}{numberField('Adverse Phoenix price · USD',adversePrice,A)}</div>
+ <div className="controls"><label>Direction<select value={direction} onChange={ev=>{D(ev.target.value);I('');A('');C('')}}><option>long</option><option>short</option></select></label>{numberField('Position size · BTC',qty,Q)}</div>
  <details><summary>Entry, reference and margin assumptions</summary><div className="controls">{numberField('Entry price · USD',entry||(seed?.observed?'':reference),E)}{numberField('Current reference · USD',reference,v=>{F(v);Z('')})}{numberField('Assumed leverage',leverage,L)}</div></details>
- <p>{manual?(source||'User-supplied reference'):ref.data?'Phoenix BTC ask · observed '+new Date(ref.data.at).toLocaleString():ref.error?'Phoenix price unavailable · $60,000 simulation fallback':'Reading Phoenix price · $60,000 provisional example'}</p>
- <div className="pair risk-pair"><section><h3>Original trade</h3>{portfolio&&p?<><p>{qty} BTC {direction} · {money(portfolio.notional)} exposure</p><p>Entry {money(p.entry)} · Reference {money(p.reference)} · Unrealized P&L {money(portfolio.unrealized)}</p><p>From current reference to adverse price: <strong>{loss&&loss>0n?money(loss)+' scenario loss':'Choose an adverse move'}</strong></p><p>Illustrative initial margin {bank?money(portfolio.notional*1000000n/bank):'unknown'}. Liquidation price unavailable.</p></>:<p>Enter positive prices and a size in increments of 0.0001 BTC.</p>}</section>
+ <p>{manual?(source||'User-supplied reference'):ref.data?'Phoenix BTC midpoint · observed '+new Date(ref.data.at).toLocaleString():ref.error?'Phoenix price unavailable · $60,000 simulation fallback':'Reading Phoenix price · $60,000 provisional example'}</p>
+ <p>The simulation values either direction halfway between the best bid and ask. A close would sell a long into bids or buy back a short from asks. Actual fills depend on depth.</p>
+ <fieldset><legend>What if BTC {down?'falls':'rises'}?</legend><p>Measure the change from the current reference of {money(r)}. Entry price determines unrealized P&L.</p>
+ <label>Adverse move · % {down?'down':'up'}<input type="range" min="0.25" max={Math.max(25,pct)} step="0.25" value={Math.max(0.25,pct)} onChange={ev=>selectMove(Number(ev.target.value))}/></label>
+ <div className="presets">{[2,5,8,10,20].map(n=><button key={n} aria-pressed={pct===n} onClick={()=>selectMove(n)}>{down?'−':'+'}{n}%</button>)}</div>
+ {numberField('Adverse Phoenix price · USD',adversePrice,A)}</fieldset>
+ <div className="pair risk-pair"><section><h3>Original trade</h3>{portfolio&&p?<><p>{qty} BTC {direction} · {money(portfolio.notional)} exposure</p><p>Entry {money(p.entry)} · Reference {money(p.reference)} · Unrealized P&L {money(portfolio.unrealized)}</p><p>From current reference to adverse price: <strong>{loss&&loss>0n?money(loss)+' scenario loss':adverseHint}</strong></p><p>Assumed initial margin at {leverage}× leverage: {bank?money(portfolio.notional*1000000n/bank):'unknown'}. Loss can exceed this amount.</p><p>Liquidation price unavailable. It depends on account collateral, other positions and maintenance requirements.</p></>:<p>Enter positive prices and a size in increments of 0.0001 BTC.</p>}</section>
  {step>0&&<section><h3>Selected prediction hedge</h3><p>{market?.title??'Choose a contract below'} {side&&' · '+side}</p>{plan&&<p>{Number(plan.contracts)/1e6} contracts · Premium {money(plan.cost)} · Assumed fees {money(plan.fees)} · Total {money(plan.cost+plan.fees)} · Conditional payout {money(plan.contracts)} · Net winning gain {money(plan.contracts-plan.cost-plan.fees)}</p>}</section>}</div>
- {!step?<button disabled={!loss||loss<=0n} onClick={()=>{K(Number(reference));Z(manual?source:ref.data?'Phoenix ask frozen at '+new Date(ref.data.at).toLocaleString():'Simulation fallback · no Phoenix price');F(reference);if(!seed?.observed)E(entry||reference);S(1)}}>Explore matching markets</button>:<>
+ {!step?<button disabled={!loss||loss<=0n} onClick={()=>{K(Number(reference));Z(manual?source:ref.data?'Phoenix midpoint frozen at '+new Date(ref.data.at).toLocaleString():'Simulation fallback · no Phoenix price');F(reference);if(!seed?.observed)E(entry||reference);S(1)}}>Explore matching markets</button>:<>
+ {live.length>0&&<details open><summary>Compare Jupiter markets for this move</summary><p>These contracts match an aligned Binance move to {money(ap)}. A touch needs a qualifying candle within the window. A terminal contract needs the specified close. Select one to check history and current depth.</p>{live.map(m=>{
+ const rule=parseRule(m)!,side=protectiveSide(rule,p!)!,quote=side==='YES'?m.pricing?.buyYesPriceUsd:m.pricing?.buyNoPriceUsd
+ return <article key={m.marketId}><button onClick={()=>I(m.marketId)}>{m.title} · {side}</button><p>{rule.kind==='touch'?'Touch':'At close'} · Threshold {money(rule.threshold)} · Ends {new Date(Number(m.closeTime)*1000).toUTCString()} · Listed buy price {quote&&/^\d+$/.test(quote)?money(BigInt(quote)):'unavailable'}</p></article>
+ })}</details>}
  <label>Prediction market<select value={marketId} onChange={ev=>I(ev.target.value)}><option value="">Choose a hedge</option><optgroup label="Jupiter · eligibility verified after selection">{live.map(m=><option key={m.marketId} value={m.marketId}>{m.title} · {parseRule(m)?.kind}</option>)}</optgroup><optgroup label="Simulated terminal markets">{fixtures.map(m=><option key={m.marketId} value={m.marketId}>{m.title}</option>)}</optgroup></select></label>
  <p>{markets.error??(!markets.data?'Reading Jupiter listings…':live.length?live.length+' directionally relevant Jupiter contracts. Select one to inspect history and book.':'No matching live contract returned. Simulated alternatives are available.')}</p>
  {market&&<><p><strong>{side??'No protective side'} · {levels[0]?money(levels[0].ask)+' per contract':'Price unavailable'}</strong></p><p>{fixture?'Simulated market and depth':'Jupiter listing · indicative depth'} · {rule?.kind} · {new Date(Number(market.closeTime)*1000).toUTCString()}</p><details><summary>Resolution and market depth</summary><p>{market.rulesPrimary}</p>{levels.map((l,i)=><p key={i}>{money(l.ask)} × {Number(l.size)/1e6} contracts</p>)}</details>
  <div className="controls"><label>Size by<select value={mode} onChange={ev=>V(ev.target.value)}><option>Coverage</option><option>Budget</option></select></label>{numberField('Spending limit · USD',budget,B)}{mode==='Coverage'&&numberField('Target offset · %',target,T)}</div>
- <div className="risk-strip"><span>Scenario loss <b>{loss&&loss>0n?money(loss):'—'}</b></span><span>Hedge cost <b>{win?money(win.outlay):'—'}</b></span><span>Remaining if it wins <b>{win?money(win.residual):'—'}</b></span></div>
+ <div className="risk-strip"><span>Scenario loss <b>{loss&&loss>0n?money(loss):'—'}</b></span><span>Hedge cost <b>{win?money(win.outlay):'—'}</b></span><span>Net if it wins <b>{win?money(win.hedge):'—'}</b></span><span>Attainable offset <b>{plan?Number(plan.estimatedCoverageBps)/100+'%':'—'}</b></span><span>Remaining if it wins <b>{win?money(win.residual):'—'}</b></span></div>
  <label>{mode==='Coverage'?'Target coverage slider':'Budget slider'}<input type="range" min="1" max={mode==='Coverage'?100:Math.max(500,Number(budget)||500)} value={mode==='Coverage'?target:budget} onChange={ev=>(mode==='Coverage'?T:B)(ev.target.value)}/></label>
  {win&&lose&&plan?<><h3>Combined result</h3><p>Target {mode==='Coverage'?target:100}% · Attainable conditional offset {Number(plan.estimatedCoverageBps)/100}% · Unhedged {money(win.perp)} · Winning hedge {money(win.combined)} · Losing hedge {money(lose.combined)}</p><p>{plan.warning??(!plan.contracts?'Below the minimum acquisition size.':plan.estimatedCoverageBps<plan.targetBps?'Budget or book depth limits the attainable offset.':'Target attainable under the displayed assumptions.')}</p>
  {numberField('Simulated closing price · USD',exitPrice,C)}{rule?.kind==='touch'&&numberField('Binance window '+(rule.down?'low':'high'),extreme,X)}
