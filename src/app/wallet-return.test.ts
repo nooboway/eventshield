@@ -6,7 +6,7 @@ import nacl from 'tweetnacl'
 import type {ClientApproval} from '../product/signing'
 import {recoveryStore} from '../product/receipts'
 import {encodeWireBase64,finalizeCrossAppSigning,initiateCrossAppSigning} from './wallet-execution'
-import {clearMobileSession,connectUrl,consumeReturn,consumeSignReturn,loadMobileSession,signTransactionUrl,type MobileSession} from './wallet-return'
+import {WalletReturnError,clearMobileSession,connectUrl,consumeReturn,consumeSignReturn,hasPendingConnect,hasPendingSign,loadMobileSession,signTransactionUrl,type MobileSession} from './wallet-return'
 
 function memoryStorage(){
   const map=new Map<string,string>()
@@ -259,4 +259,65 @@ it('blocks cross-app signing when execution authority denies authorization',asyn
   const ports={authorized:async()=>false,persist:vi.fn(),submit:vi.fn()}
   await expect(initiateCrossAppSigning(session,approval,ports)).rejects.toThrow('unavailable')
   expect(ports.persist).not.toHaveBeenCalled()
+})
+
+it('classifies connect callbacks arriving in a different browser context gracefully without corrupting state',()=>{
+  // Browser A (e.g. Safari) initiates cross-app connect
+  const safari=connectFixture('Phantom')
+  expect(hasPendingConnect()).toBe(true)
+
+  // Browser B (e.g. iOS default browser Chrome) receives the HTTPS callback with empty localStorage
+  const chromeStorage=memoryStorage()
+  vi.stubGlobal('localStorage',chromeStorage.storage)
+  vi.stubGlobal('location',safari.callback)
+  const replaceState=vi.fn()
+  vi.stubGlobal('history',{replaceState})
+
+  let caught:unknown
+  try{consumeReturn()}catch(e){caught=e}
+  expect(caught).toBeInstanceOf(WalletReturnError)
+  expect((caught as WalletReturnError).code).toBe('cross_browser_context')
+  expect((caught as WalletReturnError).message).toMatch(/another browser/i)
+  expect(replaceState).toHaveBeenCalled()
+  expect(loadMobileSession()).toBeNull()
+
+  // Browser A's pending state was untouched and still detectable if the user switches back
+  vi.stubGlobal('localStorage',safari.storage)
+  expect(hasPendingConnect()).toBe(true)
+})
+
+it('classifies sign callbacks arriving in a different browser context gracefully and never submits',async()=>{
+  // Browser A (e.g. Safari) connects and initiates signing
+  const safari=connectFixture('Solflare')
+  const session=consumeReturn()!
+  const {tx,approval,msgBytes}=buildPartiallySignedFixture(safari.ownerKp,true)
+  vi.stubGlobal('location',new URL('https://fixture.example/#activity'))
+  const req=signTransactionUrl(session,approval,tx.serialize())
+  expect(hasPendingSign()).toBe(true)
+
+  const signedTx=VersionedTransaction.deserialize(tx.serialize())
+  signedTx.signatures[0]=ed25519Sign(safari.ownerKp,msgBytes)
+  const {callback}=simulateWalletSignCallback(req.url,safari.walletBox,signedTx.serialize())
+
+  // Browser B (e.g. iOS default browser Chrome) receives the signed callback with no pending state
+  const chromeStorage=memoryStorage()
+  vi.stubGlobal('localStorage',chromeStorage.storage)
+  vi.stubGlobal('location',callback)
+  const submit=vi.fn()
+  const persist=vi.fn()
+
+  let caught:unknown
+  try{
+    await finalizeCrossAppSigning(loadMobileSession(),()=>({authorized:async()=>true,persist,submit}))
+  }catch(e){caught=e}
+
+  expect(caught).toBeInstanceOf(WalletReturnError)
+  expect((caught as WalletReturnError).code).toBe('cross_browser_context')
+  expect((caught as WalletReturnError).message).toMatch(/No transaction was submitted/i)
+  expect(submit).not.toHaveBeenCalled()
+  expect(persist).not.toHaveBeenCalled()
+
+  // Browser A's pending sign state remains detectable
+  vi.stubGlobal('localStorage',safari.storage)
+  expect(hasPendingSign()).toBe(true)
 })

@@ -176,3 +176,17 @@ EventShield now uses Solana's official React Wallet Adapter stack (`@solana/wall
 - `npm test` (`vitest run`): 30 test files, 82 tests passed (including 7 new regression tests covering Wallet Adapter capability detection, v0/partial-signature preservation, legacy-only rejection, and Phantom/Solflare cross-app `signTransaction` round trips, replay/expiry/account-switch/tampering rejection, and receipt persistence).
 - `npm run build` (`next build --webpack`): passed cleanly in WSL.
 - Physical iPhone verification remains pending owner testing after deployment.
+
+### iOS cross-browser callback recovery and WalletConnect session transport
+
+- **Physical iPhone finding:** When EventShield is opened in a non-default iOS browser (e.g., Safari while Chrome is the system default browser), Phantom and Solflare HTTPS `redirect_link` callbacks are routed by iOS to the system default browser. No web application or SDK can officially force iOS to reopen a specific non-default browser via an HTTPS redirect.
+- **Reown AppKit / WalletConnect evaluation:**
+  - `@walletconnect/solana-adapter@0.0.9` (which wraps `@reown/appkit/core` + `@walletconnect/universal-provider`) was verified directly against its implementation: it declares `supportedTransactionVersions = new Set(['legacy', 0])`, serializes `VersionedTransaction` as base64 preserving pre-existing signatures, and uses sign-only `solana_signTransaction` over WebSocket relay.
+  - **Solflare** and other WalletConnect-enabled Solana wallets can connect and sign over a persistent WalletConnect relay session (remaining in the originating Safari session) once a free Reown Cloud `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured.
+  - **Phantom mobile** does not support WalletConnect v2 relay sessions; for non-default iOS browsers, Phantom's in-app wallet browser remains the reliable zero-redirect fallback.
+- **Implemented hardening:**
+  - Integrated `WalletConnectWalletAdapter` directly into `EventShieldWalletProvider` (activated automatically when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` or `NEXT_PUBLIC_REOWN_PROJECT_ID` is configured), bridged through the exact same `adapterToExecutionWallet` → `authorizeIntent` → `/api/execution` security pipeline.
+  - Added structured `WalletReturnError` classification (`cross_browser_context`, `replayed`, `expired`, `cancelled`, `account_mismatch`, `invalid_response`) in `src/app/wallet-return.ts` so cross-browser callbacks fail safely without submitting transactions or corrupting originating-browser state, and surface one-tap Phantom/Solflare in-app browser recovery links.
+  - Added `visibilitychange` / `pageshow` recovery in `src/app/wallet-provider.tsx` so switching back manually to the originating browser exits the pending spinner cleanly and preserves pending receipts.
+  - Promoted "Open in Phantom browser" and "Open in Solflare browser" as clearly labeled first-class options in the mobile wallet modal.
+  - Verified with `npm run typecheck`, `npm test` (30 files, 84 tests passing), and `npm run build`.

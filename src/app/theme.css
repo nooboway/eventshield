@@ -23,6 +23,6 @@
 .wallet-option:hover{background:#eef5f0;border-color:#98bdb0}
 .wallet-option img{border-radius:6px;flex-shrink:0}
 .wallet-option small{margin-left:auto;color:#4f6b60;font-weight:500}
-.wallet-fallback{margin-top:12px;border-bottom:none;padding-bottom:0}
-.wallet-fallback a{color:#154d40;text-decoration:none;border-radius:6px}
-.wallet-fallback a:hover{background:#eef2ec}
+.wallet-fallback{margin-top:14px;padding-top:12px;border-top:1px solid #e6ede8}
+.wallet-note{font-size:12px;line-height:1.4;color:#4f6b60;margin:0 0 8px;text-align:left}
+.wallet-recovery-links a{color:#105c4c;font-weight:600;text-decoration:underline}

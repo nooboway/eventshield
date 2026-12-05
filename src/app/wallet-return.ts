@@ -6,9 +6,28 @@ import type {ClientApproval} from '../product/signing'
 const pendingConnectKey='eventshield:wallet-return:v1'
 const pendingSignKey='eventshield:wallet-sign:v1'
 const mobileSessionKey='eventshield:mobile-session:v1'
+const consumedStatesKey='eventshield:wallet-consumed:v1'
 
 const PENDING_TTL_MS=120_000
 const SESSION_TTL_MS=30*60_000
+const MAX_CONSUMED_STATES=16
+
+export type WalletReturnErrorCode =
+  | 'cross_browser_context'
+  | 'expired'
+  | 'replayed'
+  | 'cancelled'
+  | 'account_mismatch'
+  | 'invalid_response'
+
+export class WalletReturnError extends Error {
+  readonly code:WalletReturnErrorCode
+  constructor(code:WalletReturnErrorCode,message:string){
+    super(message)
+    this.name='WalletReturnError'
+    this.code=code
+  }
+}
 
 export interface MobileSession {
   name:WalletName
@@ -47,13 +66,49 @@ function isWalletName(value:unknown):value is WalletName{
 }
 
 function decodeBase58(value:string|null):Uint8Array{
-  if(!value)throw Error('Missing wallet callback parameter.')
-  try{return bs58.decode(value)}catch{throw Error('Could not verify the wallet response.')}
+  if(!value)throw new WalletReturnError('invalid_response','Missing wallet callback parameter.')
+  try{return bs58.decode(value)}catch{throw new WalletReturnError('invalid_response','Could not verify the wallet response.')}
 }
 
 function is32ByteKey(value:unknown):value is string{
   if(typeof value!=='string'||!value)return false
   try{return bs58.decode(value).length===32}catch{return false}
+}
+
+function readConsumedStates():string[]{
+  try{
+    const parsed=JSON.parse(localStorage.getItem(consumedStatesKey)??'[]')
+    return Array.isArray(parsed)?parsed.filter((v):v is string=>typeof v==='string'):[]
+  }catch{return []}
+}
+
+function markStateConsumed(state:string){
+  try{
+    const next=[...readConsumedStates().filter(s=>s!==state),state].slice(-MAX_CONSUMED_STATES)
+    localStorage.setItem(consumedStatesKey,JSON.stringify(next))
+  }catch{}
+}
+
+function wasStateConsumed(state:string):boolean{
+  return readConsumedStates().includes(state)
+}
+
+export function hasPendingConnect():boolean{
+  try{
+    const raw=localStorage.getItem(pendingConnectKey)
+    if(!raw)return false
+    const parsed=JSON.parse(raw) as Partial<PendingConnect>
+    return typeof parsed.until==='number'&&Date.now()<=parsed.until
+  }catch{return false}
+}
+
+export function hasPendingSign():boolean{
+  try{
+    const raw=localStorage.getItem(pendingSignKey)
+    if(!raw)return false
+    const parsed=JSON.parse(raw) as Partial<PendingSign>
+    return typeof parsed.until==='number'&&Date.now()<=parsed.until
+  }catch{return false}
 }
 
 export function cancelReturn(){
@@ -135,17 +190,33 @@ export function consumeReturn():MobileSession|null{
     return null
   }
   history.replaceState(null,'',url.pathname)
-  const raw=localStorage.getItem(pendingConnectKey)
-  cancelReturn()
-  const pending=raw?(JSON.parse(raw) as Partial<PendingConnect>):null
-  if(!pending||!isWalletName(pending.name)||pending.state!==state||pending.origin!==location.origin||typeof pending.until!=='number'||Date.now()>pending.until){
-    throw Error('This request expired or opened in another browser. Connect again in the original browser.')
+  if(wasStateConsumed(state)){
+    throw new WalletReturnError('replayed','This wallet connection callback was already used or expired. Tap Connect Wallet to start again.')
   }
+  const raw=localStorage.getItem(pendingConnectKey)
+  if(!raw){
+    if(url.searchParams.has('errorCode')){
+      throw new WalletReturnError('cancelled','Wallet connection cancelled or declined.')
+    }
+    throw new WalletReturnError(
+      'cross_browser_context',
+      'Wallet returned in this browser, but the connection started in another browser (iOS opens HTTPS callbacks in your default browser). Tap Connect Wallet here, or open EventShield inside Phantom or Solflare.'
+    )
+  }
+  cancelReturn()
+  const pending=JSON.parse(raw) as Partial<PendingConnect>
+  if(!isWalletName(pending.name)||pending.origin!==location.origin||typeof pending.until!=='number'||Date.now()>pending.until){
+    throw new WalletReturnError('expired','This wallet connection request expired. Connect again in this browser.')
+  }
+  if(pending.state!==state){
+    throw new WalletReturnError('replayed','This wallet connection callback did not match the active request or expired.')
+  }
+  markStateConsumed(state)
   if(typeof pending.hash==='string'&&/^#[a-z]+$/.test(pending.hash)){
     history.replaceState(null,'',url.pathname+pending.hash)
   }
   if(url.searchParams.has('errorCode')){
-    throw Error('Wallet connection cancelled or declined.')
+    throw new WalletReturnError('cancelled','Wallet connection cancelled or declined.')
   }
   const walletPubKeyParam=url.searchParams.get(pending.name.toLowerCase()+'_encryption_public_key')
   const walletPubKeyBytes=decodeBase58(walletPubKeyParam)
@@ -153,13 +224,13 @@ export function consumeReturn():MobileSession|null{
   const dataBytes=decodeBase58(url.searchParams.get('data'))
   const secretBytes=decodeBase58(pending.secret??null)
   if(walletPubKeyBytes.length!==32||nonceBytes.length!==24||secretBytes.length!==32){
-    throw Error('Could not verify the wallet response.')
+    throw new WalletReturnError('invalid_response','Could not verify the wallet response.')
   }
   const payload=nacl.box.open(dataBytes,nonceBytes,walletPubKeyBytes,secretBytes)
-  if(!payload)throw Error('Could not verify the wallet response.')
+  if(!payload)throw new WalletReturnError('invalid_response','Could not verify the wallet response.')
   const data=JSON.parse(new TextDecoder().decode(payload)) as {session?:unknown;public_key?:unknown}
   if(typeof data.session!=='string'||!data.session||!is32ByteKey(data.public_key)){
-    throw Error('Wallet returned an invalid account.')
+    throw new WalletReturnError('invalid_response','Wallet returned an invalid account.')
   }
   // Clear any prior pending sign request when a new connection or account switch completes.
   cancelSignReturn()
@@ -180,10 +251,10 @@ export function consumeReturn():MobileSession|null{
 }
 
 export function signTransactionUrl(session:MobileSession,approval:ClientApproval,wire:Uint8Array){
-  if(session.origin!==location.origin)throw Error('Wallet session origin mismatch.')
-  if(Date.now()>=session.expiresAt)throw Error('Mobile wallet session expired. Reconnect your wallet.')
-  if(session.address!==approval.owner)throw Error('Connected wallet does not match the approved transaction owner.')
-  if(Date.now()>=approval.validUntil)throw Error('Execution unavailable or expired')
+  if(session.origin!==location.origin)throw new WalletReturnError('invalid_response','Wallet session origin mismatch.')
+  if(Date.now()>=session.expiresAt)throw new WalletReturnError('expired','Mobile wallet session expired. Reconnect your wallet.')
+  if(session.address!==approval.owner)throw new WalletReturnError('account_mismatch','Connected wallet does not match the approved transaction owner.')
+  if(Date.now()>=approval.validUntil)throw new WalletReturnError('expired','Execution unavailable or expired')
   const state=bs58.encode(nacl.randomBytes(24))
   const nonce=nacl.randomBytes(24)
   const payloadBytes=new TextEncoder().encode(JSON.stringify({
@@ -229,26 +300,40 @@ export function consumeSignReturn(activeSession:MobileSession|null):{approval:Cl
     return null
   }
   history.replaceState(null,'',url.pathname)
+  if(wasStateConsumed(state)){
+    throw new WalletReturnError('replayed','Signing request already processed, replayed, or expired.')
+  }
   const raw=localStorage.getItem(pendingSignKey)
+  if(!raw){
+    if(url.searchParams.has('errorCode')){
+      throw new WalletReturnError('cancelled','Transaction signing cancelled or rejected in wallet.')
+    }
+    throw new WalletReturnError(
+      'cross_browser_context',
+      'Signed transaction returned in a different browser than the one that started signing. No transaction was submitted. Return to your original browser or open EventShield inside Phantom or Solflare to check Activity before retrying.'
+    )
+  }
   cancelSignReturn()
-  const pending=raw?(JSON.parse(raw) as Partial<PendingSign>):null
+  const pending=JSON.parse(raw) as Partial<PendingSign>
   if(
-    !pending||
     !isWalletName(pending.name)||
-    pending.state!==state||
     pending.origin!==location.origin||
     typeof pending.until!=='number'||
     Date.now()>pending.until||
     !pending.approval||
     Date.now()>=pending.approval.validUntil
   ){
-    throw Error('Signing request expired, replayed, or opened in another browser.')
+    throw new WalletReturnError('expired','Signing request expired. Re-inspect the transaction to try again.')
   }
+  if(pending.state!==state){
+    throw new WalletReturnError('replayed','Signing callback did not match the active request or was replayed.')
+  }
+  markStateConsumed(state)
   if(typeof pending.hash==='string'&&/^#[a-z]+$/.test(pending.hash)){
     history.replaceState(null,'',url.pathname+pending.hash)
   }
   if(url.searchParams.has('errorCode')){
-    throw Error('Transaction signing cancelled or rejected in wallet.')
+    throw new WalletReturnError('cancelled','Transaction signing cancelled or rejected in wallet.')
   }
   if(
     !activeSession||
@@ -257,12 +342,12 @@ export function consumeSignReturn(activeSession:MobileSession|null):{approval:Cl
     activeSession.name!==pending.name||
     activeSession.address!==pending.owner
   ){
-    throw Error('Wallet account changed or session expired. Signing response rejected.')
+    throw new WalletReturnError('account_mismatch','Wallet account changed or session expired. Signing response rejected.')
   }
   const nonceBytes=decodeBase58(url.searchParams.get('nonce'))
   const dataBytes=decodeBase58(url.searchParams.get('data'))
   if(nonceBytes.length!==24){
-    throw Error('Could not verify the signed transaction response.')
+    throw new WalletReturnError('invalid_response','Could not verify the signed transaction response.')
   }
   const payload=nacl.box.open(
     dataBytes,
@@ -270,10 +355,10 @@ export function consumeSignReturn(activeSession:MobileSession|null):{approval:Cl
     bs58.decode(activeSession.walletPublicKey),
     bs58.decode(activeSession.dappSecretKey)
   )
-  if(!payload)throw Error('Could not verify the signed transaction response.')
+  if(!payload)throw new WalletReturnError('invalid_response','Could not verify the signed transaction response.')
   const data=JSON.parse(new TextDecoder().decode(payload)) as {transaction?:unknown}
   if(typeof data.transaction!=='string'||!data.transaction){
-    throw Error('Wallet did not return a signed transaction.')
+    throw new WalletReturnError('invalid_response','Wallet did not return a signed transaction.')
   }
   const signedWire=decodeBase58(data.transaction)
   return {approval:pending.approval,signedWire}

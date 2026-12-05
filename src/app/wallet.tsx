@@ -29,6 +29,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
     connected,
     connecting,
     isMobile,
+    crossBrowserHint,
     statusMessage,
     setStatusMessage,
     connectMobile,
@@ -82,6 +83,11 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
   async function handleDisconnect(){
     setMenu(false)
     await disconnect()
+  }
+
+  function adapterTag(name:string,readyState:WalletReadyState){
+    if(name==='WalletConnect')return 'Session (Solflare & compatible)'
+    return readyState===WalletReadyState.Installed?'Detected':'Available'
   }
 
   return (
@@ -141,7 +147,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
             >
               <img alt="" src={w.adapter.icon} width="28" height="28"/>
               <span>{w.adapter.name}</span>
-              <small>{w.readyState===WalletReadyState.Installed?'Detected':'Available'}</small>
+              <small>{adapterTag(w.adapter.name,w.readyState)}</small>
             </button>
           ))}
 
@@ -154,7 +160,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
             >
               <img alt="" src={w.icon} width="28" height="28"/>
               <span>{w.name}</span>
-              <small>Mobile app</small>
+              <small>Cross-app (default browser)</small>
             </button>
           ):(
             <a
@@ -172,19 +178,36 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
         </div>
 
         {isMobile&&typeof location!=='undefined'&&(
-          <details className="wallet-fallback">
-            <summary>Open in a wallet browser</summary>
-            {FALLBACK_WALLETS.map(w=>(
-              <a key={w.name} href={walletBrowserUrl(w.name,new URL(location.href))}>
-                <img alt="" src={w.icon} width="20" height="20"/>
-                Open in {w.name}
-              </a>
-            ))}
-          </details>
+          <div className="wallet-fallback">
+            <p className="wallet-note">
+              Using a non-default browser on iOS? Open EventShield inside your wallet&apos;s browser for direct in-app connection and signing:
+            </p>
+            <div className="wallet-list">
+              {FALLBACK_WALLETS.map(w=>(
+                <a key={w.name} className="wallet-option" href={walletBrowserUrl(w.name,new URL(location.href))}>
+                  <img alt="" src={w.icon} width="24" height="24"/>
+                  <span>Open in {w.name} browser</span>
+                  <small>In-app ↗</small>
+                </a>
+              ))}
+            </div>
+          </div>
         )}
       </dialog>
 
-      {statusMessage&&<small role="status">{statusMessage}</small>}
+      {statusMessage&&(
+        <small role="status">
+          {statusMessage}
+          {crossBrowserHint&&isMobile&&typeof location!=='undefined'&&(
+            <span className="wallet-recovery-links">
+              {' '}
+              <a href={walletBrowserUrl('Phantom',new URL(location.href))}>Open in Phantom</a>
+              {' · '}
+              <a href={walletBrowserUrl('Solflare',new URL(location.href))}>Open in Solflare</a>
+            </span>
+          )}
+        </small>
+      )}
     </div>
   )
 }

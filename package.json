@@ -8,6 +8,7 @@
     "@solana/wallet-adapter-solflare": "^0.6.34",
     "@solana/web3.js": "^1.99.0",
     "@tailwindcss/postcss": "4.3.5",
+    "@walletconnect/solana-adapter": "^0.0.9",
     "bs58": "6.0.0",
     "class-variance-authority": "0.7.1",
     "lossless-json": "4.3.4",

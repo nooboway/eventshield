@@ -1,14 +1,26 @@
 'use client'
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
-import {WalletError,type Adapter} from '@solana/wallet-adapter-base'
+import {WalletAdapterNetwork,WalletError,type Adapter} from '@solana/wallet-adapter-base'
 import {WalletProvider as SolanaWalletProvider,useWallet} from '@solana/wallet-adapter-react'
 import {WalletModalProvider} from '@solana/wallet-adapter-react-ui'
 import {SolflareWalletAdapter} from '@solana/wallet-adapter-solflare'
+import {WalletConnectWalletAdapter} from '@walletconnect/solana-adapter'
 import type {Wallet as StandardWallet} from '@wallet-standard/base'
 import {adapterCapability,adapterToExecutionWallet,type WalletCapability} from './wallet-adapter-bridge'
 import {createExecutionPorts,finalizeCrossAppSigning} from './wallet-execution'
 import type {WalletName} from './wallet-link'
-import {cancelReturn,cancelSignReturn,clearMobileSession,connectUrl,consumeReturn,loadMobileSession,type MobileSession} from './wallet-return'
+import {
+  WalletReturnError,
+  cancelReturn,
+  cancelSignReturn,
+  clearMobileSession,
+  connectUrl,
+  consumeReturn,
+  hasPendingConnect,
+  hasPendingSign,
+  loadMobileSession,
+  type MobileSession,
+} from './wallet-return'
 
 export type WalletTransport = 'wallet-adapter' | 'mobile-deeplink' | null
 
@@ -21,6 +33,8 @@ export interface EventShieldWalletContextValue {
   connected:boolean
   connecting:boolean
   isMobile:boolean
+  walletConnectConfigured:boolean
+  crossBrowserHint:boolean
   statusMessage:string
   setStatusMessage:(message:string)=>void
   executionWallet:StandardWallet|null
@@ -40,6 +54,14 @@ function detectMobile(){
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
 }
 
+function getWalletConnectProjectId():string{
+  return (
+    process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID??
+    process.env.NEXT_PUBLIC_REOWN_PROJECT_ID??
+    ''
+  ).trim()
+}
+
 function formatWalletError(error:unknown):string{
   if(error instanceof Error){
     const msg=error.message.trim()
@@ -53,18 +75,22 @@ function EventShieldWalletBridge({
   children,
   adapterError,
   clearAdapterError,
+  walletConnectConfigured,
 }:{
   children:ReactNode
   adapterError:string
   clearAdapterError:()=>void
+  walletConnectConfigured:boolean
 }){
   const solana=useWallet()
   const [mobileSession,setMobileSession]=useState<MobileSession|null>(null)
   const [isMobile,setIsMobile]=useState(false)
   const [statusMessage,setStatusMessage]=useState('')
+  const [crossBrowserHint,setCrossBrowserHint]=useState(false)
   const [mobileBusy,setMobileBusy]=useState(false)
   const [localConnecting,setLocalConnecting]=useState(false)
   const timerRef=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
+  const returnCheckRef=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   const generationRef=useRef(0)
   const prevAddressRef=useRef('')
 
@@ -102,12 +128,16 @@ function EventShieldWalletBridge({
       if(returned){
         restored=returned
         setMobileSession(returned)
+        setCrossBrowserHint(false)
         setStatusMessage(returned.name+' connected via cross-app session.')
       }else{
         restored=loadMobileSession()
         if(restored)setMobileSession(restored)
       }
     }catch(error){
+      if(error instanceof WalletReturnError&&error.code==='cross_browser_context'){
+        setCrossBrowserHint(true)
+      }
       setStatusMessage(formatWalletError(error))
     }
 
@@ -117,13 +147,57 @@ function EventShieldWalletBridge({
       ()=>Boolean(sessionForSign&&sessionForSign.address===approval.owner)
     )).then(result=>{
       if(active&&result){
+        setCrossBrowserHint(false)
         setStatusMessage('Signed transaction submitted. Check chain and keeper status in Activity.')
       }
     }).catch(error=>{
-      if(active)setStatusMessage(formatWalletError(error))
+      if(active){
+        if(error instanceof WalletReturnError&&error.code==='cross_browser_context'){
+          setCrossBrowserHint(true)
+        }
+        setStatusMessage(formatWalletError(error))
+      }
     })
 
-    return ()=>{active=false;clearTimeout(timerRef.current)}
+    return ()=>{
+      active=false
+      clearTimeout(timerRef.current)
+      clearTimeout(returnCheckRef.current)
+    }
+  },[])
+
+  // Recover gracefully if user switches back to originating browser after iOS routed the HTTPS callback to another browser
+  useEffect(()=>{
+    if(typeof document==='undefined'||typeof window==='undefined')return
+    const checkReturnedWithoutCallback=()=>{
+      if(document.visibilityState!=='visible')return
+      const params=new URLSearchParams(location.search)
+      if(params.has('wallet_return')||params.has('wallet_sign'))return
+      const pendingConnect=hasPendingConnect()
+      const pendingSign=hasPendingSign()
+      if(!pendingConnect&&!pendingSign)return
+      clearTimeout(returnCheckRef.current)
+      returnCheckRef.current=setTimeout(()=>{
+        const nowParams=new URLSearchParams(location.search)
+        if(nowParams.has('wallet_return')||nowParams.has('wallet_sign'))return
+        if(hasPendingSign()){
+          setCrossBrowserHint(true)
+          setStatusMessage('No signing callback returned to this browser. If iOS opened another browser, no transaction was submitted—check Activity before retrying, or open EventShield inside Phantom or Solflare.')
+        }else if(hasPendingConnect()){
+          clearTimeout(timerRef.current)
+          setMobileBusy(false)
+          setCrossBrowserHint(true)
+          setStatusMessage('Wallet did not return to this browser. On iOS, HTTPS callbacks open in your default browser—continue there or open EventShield inside Phantom or Solflare.')
+        }
+      },1500)
+    }
+    document.addEventListener('visibilitychange',checkReturnedWithoutCallback)
+    window.addEventListener('pageshow',checkReturnedWithoutCallback)
+    return ()=>{
+      document.removeEventListener('visibilitychange',checkReturnedWithoutCallback)
+      window.removeEventListener('pageshow',checkReturnedWithoutCallback)
+      clearTimeout(returnCheckRef.current)
+    }
   },[])
 
   const adapterAddress=solana.connected&&solana.publicKey?solana.publicKey.toBase58():''
@@ -135,6 +209,7 @@ function EventShieldWalletBridge({
       clearTimeout(timerRef.current)
       setLocalConnecting(false)
       setMobileBusy(false)
+      setCrossBrowserHint(false)
       if(mobileSession){
         clearMobileSession()
         setMobileSession(null)
@@ -164,17 +239,19 @@ function EventShieldWalletBridge({
 
   const capabilityLabel=useMemo(()=>{
     if(transport==='wallet-adapter'){
-      return capability==='sign-transaction'?'Ready to sign':'Read-only (no v0 signTransaction)'
+      if(capability!=='sign-transaction')return 'Read-only (no v0 signTransaction)'
+      return walletName==='WalletConnect'?'WalletConnect session signing':'Ready to sign'
     }
     if(transport==='mobile-deeplink'){
       return 'Cross-app signing'
     }
     return ''
-  },[transport,capability])
+  },[transport,capability,walletName])
 
   const cancelConnect=useCallback(()=>{
     generationRef.current++
     clearTimeout(timerRef.current)
+    clearTimeout(returnCheckRef.current)
     try{cancelReturn()}catch{}
     setLocalConnecting(false)
     setMobileBusy(false)
@@ -184,6 +261,8 @@ function EventShieldWalletBridge({
   const connectMobile=useCallback((name:WalletName)=>{
     const gen=++generationRef.current
     clearTimeout(timerRef.current)
+    clearTimeout(returnCheckRef.current)
+    setCrossBrowserHint(false)
     setMobileBusy(true)
     setStatusMessage('Opening '+name+'…')
     timerRef.current=setTimeout(()=>{
@@ -209,6 +288,7 @@ function EventShieldWalletBridge({
   const selectAndConnect=useCallback(async(adapterName:Adapter['name'])=>{
     const gen=++generationRef.current
     clearTimeout(timerRef.current)
+    setCrossBrowserHint(false)
     setLocalConnecting(true)
     setStatusMessage('Connecting to '+adapterName+'…')
     timerRef.current=setTimeout(()=>{
@@ -241,8 +321,10 @@ function EventShieldWalletBridge({
   const disconnect=useCallback(async()=>{
     generationRef.current++
     clearTimeout(timerRef.current)
+    clearTimeout(returnCheckRef.current)
     setLocalConnecting(false)
     setMobileBusy(false)
+    setCrossBrowserHint(false)
     clearMobileSession()
     setMobileSession(null)
     setStatusMessage('Disconnected from EventShield.')
@@ -264,6 +346,8 @@ function EventShieldWalletBridge({
     connected:Boolean(address),
     connecting:solana.connecting||localConnecting||mobileBusy,
     isMobile,
+    walletConnectConfigured,
+    crossBrowserHint,
     statusMessage,
     setStatusMessage,
     executionWallet,
@@ -275,6 +359,7 @@ function EventShieldWalletBridge({
   }),[
     address,walletName,transport,capability,capabilityLabel,
     solana.connecting,localConnecting,mobileBusy,isMobile,
+    walletConnectConfigured,crossBrowserHint,
     statusMessage,executionWallet,mobileSession,connectMobile,
     selectAndConnect,disconnect,cancelConnect,
   ])
@@ -283,7 +368,27 @@ function EventShieldWalletBridge({
 }
 
 export function EventShieldWalletProvider({children}:{children:ReactNode}){
-  const wallets=useMemo(()=>[new SolflareWalletAdapter()],[])
+  const wcProjectId=getWalletConnectProjectId()
+  const wallets=useMemo<Adapter[]>(()=>{
+    const list:Adapter[]=[new SolflareWalletAdapter()]
+    if(wcProjectId){
+      const origin=typeof location!=='undefined'?location.origin:'https://eventshield-eta.vercel.app'
+      list.push(new WalletConnectWalletAdapter({
+        network:WalletAdapterNetwork.Mainnet,
+        options:{
+          projectId:wcProjectId,
+          metadata:{
+            name:'EventShield',
+            description:'Non-custodial event-based risk management on Solana',
+            url:origin,
+            icons:[origin+'/wallet-icon.svg'],
+          },
+        },
+      }))
+    }
+    return list
+  },[wcProjectId])
+
   const [adapterError,setAdapterError]=useState('')
   const clearAdapterError=useCallback(()=>setAdapterError(''),[])
   const onError=useCallback((error:WalletError)=>{
@@ -293,7 +398,11 @@ export function EventShieldWalletProvider({children}:{children:ReactNode}){
   return (
     <SolanaWalletProvider wallets={wallets} autoConnect onError={onError}>
       <WalletModalProvider>
-        <EventShieldWalletBridge adapterError={adapterError} clearAdapterError={clearAdapterError}>
+        <EventShieldWalletBridge
+          adapterError={adapterError}
+          clearAdapterError={clearAdapterError}
+          walletConnectConfigured={Boolean(wcProjectId)}
+        >
           {children}
         </EventShieldWalletBridge>
       </WalletModalProvider>
