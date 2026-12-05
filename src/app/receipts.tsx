@@ -2,6 +2,7 @@
 import {Authorize,type ClientApproval} from './authorize'
 import {useCallback,useEffect,useState} from 'react'
 import {recoveryStore,type RecoveryRecord} from '../product/receipts'
+import {RECEIPTS_UPDATED_EVENT} from './wallet-execution'
 function OrderEvidence({record}:{record:RecoveryRecord}){
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
  const [approval,setApproval]=useState<ClientApproval|null>(null)
@@ -47,7 +48,8 @@ export function WalletReceipts({owner}:{owner:string}){
      catch{set({owner,records:[],error:'Local recovery records unavailable'})}}
    read()
    window.addEventListener('storage',read)
-   return ()=>window.removeEventListener('storage',read)
+   window.addEventListener(RECEIPTS_UPDATED_EVENT,read)
+   return ()=>{window.removeEventListener('storage',read);window.removeEventListener(RECEIPTS_UPDATED_EVENT,read)}
  },[owner])
  if(snapshot?.owner!==owner)return null
  return <section><h2>Execution receipts</h2><p>{snapshot.error??(!snapshot.records.length?'No execution receipts saved for this wallet.':'Local records require venue confirmation.')}</p>

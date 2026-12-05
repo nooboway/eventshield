@@ -1,134 +1,190 @@
 'use client'
-import {useCallback,useEffect,useRef,useState} from 'react'
-import {getWallets} from '@wallet-standard/app'
-import type {Wallet as StandardWallet} from '@wallet-standard/base'
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {WalletReadyState,type Adapter} from '@solana/wallet-adapter-base'
+import {useWallet} from '@solana/wallet-adapter-react'
 import {walletBrowserUrl,type WalletName} from './wallet-link'
-import {cancelReturn,connectUrl,consumeReturn} from './wallet-return'
-type Account=StandardWallet['accounts'][number]
-type Provider={publicKey?:{toString():string}|null;connect():Promise<unknown>;disconnect():Promise<void>;on?(event:string,fn:(value?:unknown)=>void):unknown;off?(event:string,fn:(value?:unknown)=>void):unknown;removeListener?(event:string,fn:(value?:unknown)=>void):unknown}
-type Injected=Window&{solflare?:Provider&{isSolflare?:boolean};SolflareApp?:unknown;phantom?:{solana?:Provider};solana?:Provider&{isPhantom?:boolean}}
-type Session={name:string;address:string;standard?:StandardWallet;provider?:Provider}
-let selectedWallet:StandardWallet|null=null
-export const executionWallet=()=>selectedWallet
-let mwa=false
-const key='eventshield:standard-wallet'
-const account=(accounts:readonly Account[])=>accounts.find(a=>a.chains.includes('solana:mainnet'))
-function providers(){
- const w=window as Injected
- return {Phantom:w.phantom?.solana??(w.solana?.isPhantom?w.solana:undefined),Solflare:typeof w.solflare?.connect==='function'?w.solflare:undefined}
-}
+import {useEventShieldWallet} from './wallet-provider'
+
+const PHANTOM_ICON='data:image/svg+xml;utf8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#AB9FF2"/><path fill="#FFFDF8" d="M110.6 64.9c0-28.4-21.5-50.2-49.7-50.2-29 0-50.2 22.8-50.2 51.3 0 21.1 10.7 37.9 28.4 45.2 4.1 1.7 8.4-.9 8.4-5.3v-5.7c0-2.6 2.1-4.8 4.8-4.8h2.6c2.6 0 4.8 2.1 4.8 4.8v4.3c0 3.7 3.7 6.3 7.2 5 24.4-8.8 43.7-26.2 43.7-44.6ZM49 62.3c-4.3 0-7.8-4.1-7.8-9.2s3.5-9.2 7.8-9.2 7.8 4.1 7.8 9.2-3.5 9.2-7.8 9.2Zm25.5 0c-4.3 0-7.8-4.1-7.8-9.2s3.5-9.2 7.8-9.2 7.8 4.1 7.8 9.2-3.5 9.2-7.8 9.2Z"/></svg>'
+)
+const SOLFLARE_ICON='data:image/svg+xml;utf8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#FC822B"/><path fill="#FFF" d="M64 22c-16 14-27 29-27 45 0 16 12 29 27 39 15-10 27-23 27-39 0-16-11-31-27-45Zm0 64c-10-6-15-14-15-22 0-9 6-18 15-26 9 8 15 17 15 26 0 8-5 16-15 22Z"/></svg>'
+)
+
+const FALLBACK_WALLETS:{name:WalletName;icon:string;downloadUrl:string}[]=[
+  {name:'Phantom',icon:PHANTOM_ICON,downloadUrl:'https://phantom.com/download'},
+  {name:'Solflare',icon:SOLFLARE_ICON,downloadUrl:'https://www.solflare.com/download/'},
+]
+
 export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
- const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
- const [wallets,list]=useState<readonly StandardWallet[]>([]),[mobile,isMobile]=useState(false),[busy,wait]=useState(false),[session,setSession]=useState<Session|null>(null),[menu,setMenu]=useState(false),[message,note]=useState('')
- const finish=useCallback((s:Session|null)=>{
-  clearTimeout(timer.current);selectedWallet=s?.standard??null;setSession(s);onAccount(s?.address??'');wait(false);setMenu(false)
-  try{
-   if(s?.standard)localStorage.setItem(key,s.name);else localStorage.removeItem(key)
-   if(s&&!s.standard)sessionStorage.setItem('eventshield:shared-account',JSON.stringify({name:s.name,address:s.address,injected:!!s.provider}))
-   else sessionStorage.removeItem('eventshield:shared-account')
-  }catch{}
- },[onAccount])
- useEffect(()=>{
-  let alive=true,off:(()=>void)[]=[]
-  try{
-   let returned:ReturnType<typeof consumeReturn>=null
-   try{returned=consumeReturn()}catch(e){note(e instanceof Error?e.message:'Could not restore wallet response.')}
-   if(returned){finish(returned);note('Address connected for portfolio and unsigned review.')}
-   if(!returned){
-    const shared=JSON.parse(sessionStorage.getItem('eventshield:shared-account')??'null')
-    if(shared&&(shared.name==='Phantom'||shared.name==='Solflare')){
-     const p=providers()[shared.name as WalletName]
-     if(shared.injected&&p?.publicKey)finish({name:shared.name,address:p.publicKey.toString(),provider:p})
-     else if(!shared.injected){finish({name:shared.name,address:shared.address});note('Previously shared address · read-only')}
-    }
-   }
-   const registry=getWallets()
-   let resume:StandardWallet|undefined
-   const refresh=()=>{
-    if(!alive)return
-    const found=registry.get().filter(w=>w.chains.includes('solana:mainnet')&&!!w.features['standard:connect'])
-    list(found)
-    if(selectedWallet&&!found.includes(selectedWallet)){finish(null);note('Wallet disconnected.')}
-    if(!returned&&!generation.current&&!selectedWallet){
-     const w=found.find(x=>x.name===localStorage.getItem(key)&&account(x.accounts))
-     if(w)finish({name:w.name,address:account(w.accounts)!.address,standard:w})
-     else{
-      const saved=found.find(item=>item.name===localStorage.getItem(key))
-      if(saved&&saved!==resume){
-       resume=saved
-       const feature=saved.features['standard:connect'] as {connect:(options:{silent:boolean})=>Promise<{accounts:readonly Account[]}>}
-       feature.connect({silent:true}).then(result=>{
-        const a=account(result.accounts)
-        if(a&&alive&&!generation.current&&!selectedWallet&&registry.get().includes(saved))finish({name:saved.name,address:a.address,standard:saved})
-       }).catch(()=>{})
+  const dialog=useRef<HTMLDialogElement>(null)
+  const [menu,setMenu]=useState(false)
+  const {wallets:adapterWallets}=useWallet()
+  const {
+    address,
+    walletName,
+    capability,
+    capabilityLabel,
+    connected,
+    connecting,
+    isMobile,
+    statusMessage,
+    setStatusMessage,
+    connectMobile,
+    selectAndConnect,
+    disconnect,
+    cancelConnect,
+  }=useEventShieldWallet()
+
+  useEffect(()=>{
+    onAccount(address)
+  },[address,onAccount])
+
+  const detectedAdapters=useMemo(()=>{
+    const seen=new Set<string>()
+    return adapterWallets.filter(w=>{
+      const key=w.adapter.name.toLowerCase()
+      if(seen.has(key))return false
+      const ready=w.readyState===WalletReadyState.Installed||w.readyState===WalletReadyState.Loadable
+      if(!ready)return false
+      // On mobile browsers where SolflareWalletAdapter is Loadable (not Installed), prefer cross-app universal link unless SolflareApp/extension is actually injected.
+      if(isMobile&&key==='solflare'&&w.readyState!==WalletReadyState.Installed){
+        const hasInjected=typeof window!=='undefined'&&Boolean((window as Window&{SolflareApp?:unknown;solflare?:unknown}).SolflareApp||(window as Window&{solflare?:unknown}).solflare)
+        if(!hasInjected)return false
       }
-     }
-    }
-   }
-   off=[registry.on('register',refresh),registry.on('unregister',refresh)]
-   refresh()
-   if(/Android/i.test(navigator.userAgent)&&!mwa)import('@solana-mobile/wallet-standard-mobile').then(({registerMwa})=>{
-    if(!mwa){registerMwa({appIdentity:{name:'EventShield',uri:location.origin,icon:'/wallet-icon.svg'},chains:['solana:mainnet']});mwa=true}
-   }).catch(()=>{})
-  }catch(e){note(e instanceof Error?e.message:'Wallet discovery unavailable.')}
-  isMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))
-  return ()=>{alive=false;off.forEach(f=>f());clearTimeout(timer.current);selectedWallet=null}
- },[finish])
- useEffect(()=>{
-  if(!session)return
-  const w=session.standard,p=session.provider
-  const changed=(addr?:string)=>{if(!addr){finish(null);note('Wallet disconnected.')}else finish({...session,address:addr})}
-  if(w){
-   const events=w.features['standard:events'] as {on:(type:'change',f:(v:{accounts?:readonly Account[]})=>void)=>()=>void}|undefined
-   return events?.on('change',v=>{if(v.accounts)changed(account(v.accounts)?.address)})
+      seen.add(key)
+      return true
+    })
+  },[adapterWallets,isMobile])
+
+  const missingPrimary=useMemo(
+    ()=>FALLBACK_WALLETS.filter(f=>!detectedAdapters.some(w=>w.adapter.name.toLowerCase()===f.name.toLowerCase())),
+    [detectedAdapters]
+  )
+
+  function openPicker(){
+    setMenu(false)
+    setStatusMessage('')
+    dialog.current?.showModal()
   }
-  if(p){
-   const switchAccount=(v?:unknown)=>changed(v==null?undefined:String(v)),end=()=>changed()
-   p.on?.('accountChanged',switchAccount);p.on?.('disconnect',end)
-   return ()=>{const off=p.off??p.removeListener;off?.call(p,'accountChanged',switchAccount);off?.call(p,'disconnect',end)}
+
+  async function handleAdapterSelect(name:Adapter['name']){
+    dialog.current?.close()
+    await selectAndConnect(name)
   }
- },[session,finish])
- function cancel(){generation.current++;clearTimeout(timer.current);try{cancelReturn()}catch{}wait(false);dialog.current?.close();note('Connection cancelled.')}
- async function connect(name:string,w?:StandardWallet){
-  const n=++generation.current
-  wait(true);note('Waiting for '+name+'…');dialog.current?.close()
-  clearTimeout(timer.current)
-  timer.current=setTimeout(()=>{if(n===generation.current){generation.current++;try{cancelReturn()}catch{}wait(false);note('Connection timed out. Open Connect Wallet to retry.')}},120000)
-  try{
-   let s:Session
-   if(w){
-    const feature=w.features['standard:connect'] as {connect():Promise<{accounts:readonly Account[]}>}
-    const a=account((await feature.connect()).accounts)
-    if(!a)throw Error('Wallet did not share a mainnet account.')
-    s={name,address:a.address,standard:w}
-   }else{
-    const injected=providers()[name as WalletName]
-    let p:Provider|undefined=injected
-    if(!p&&name==='Solflare'&&(window as Injected).SolflareApp){
-     const {default:Solflare}=await import('@solflare-wallet/sdk')
-     p=new Solflare()
-    }
-    if(!p){if(!mobile)throw Error('Install the wallet extension and try again.');location.assign(connectUrl(name as WalletName));return}
-    const result=await p.connect() as {publicKey?:{toString():string}}|undefined
-    const address=p.publicKey?.toString()??result?.publicKey?.toString()
-    if(!address)throw Error('Wallet did not share an address.')
-    s={name,address,provider:p}
-   }
-   if(n===generation.current){finish(s);note(s.standard?'':'Address connected for portfolio and unsigned review.')}
-  }catch(e){if(n===generation.current){clearTimeout(timer.current);wait(false);note(e instanceof Error?e.message:'Connection cancelled. Try again.')}}
- }
- async function disconnect(){
-  generation.current++
-  const feature=session?.standard?.features['standard:disconnect'] as {disconnect:()=>Promise<void>}|undefined
-  finish(null);note('Disconnected from EventShield.')
-  try{await (feature?.disconnect()??session?.provider?.disconnect())}catch{note('Disconnected locally. Check the wallet app to revoke site access.')}
- }
- return <div className="wallet">
- {session?<><button title={session.address} aria-expanded={menu} onClick={()=>setMenu(!menu)}>{session.address.slice(0,4)}…{session.address.slice(-4)} ▾</button>{menu&&<div className="wallet-menu"><button onClick={()=>navigator.clipboard.writeText(session.address).then(()=>note('Address copied.'),()=>note(session.address))}>Copy Address</button><button onClick={disconnect}>Disconnect</button></div>}</>:busy?<button onClick={cancel}>Cancel connection</button>:<button onClick={()=>{note('');dialog.current?.showModal()}}>Connect Wallet</button>}
- <dialog ref={dialog} aria-labelledby="picker-title"><h2 id="picker-title">Choose a wallet</h2>
- {wallets.map((w,i)=><button key={w.name+i} onClick={()=>connect(w.name,w)}><img alt="" src={w.icon} width="24" height="24"/>{w.name}</button>)}
- {(['Phantom','Solflare'] as const).filter(name=>!wallets.some(w=>w.name.toLowerCase()===name.toLowerCase())).map(name=><button key={name} onClick={()=>connect(name)}>{name}</button>)}
- {!mobile&&<p><a href='https://phantom.com/download'>Install Phantom</a><a href='https://www.solflare.com/download/'>Install Solflare</a></p>}
- {mobile&&<details><summary>Open in a wallet browser</summary>{(['Phantom','Solflare'] as const).map(name=><a key={name} href={walletBrowserUrl(name,new URL(location.href))}>Open in {name}</a>)}</details>}
- <button onClick={()=>dialog.current?.close()}>Close</button></dialog>{message&&<small role="status">{message}</small>}</div>
+
+  function handleMobileSelect(name:WalletName){
+    dialog.current?.close()
+    connectMobile(name)
+  }
+
+  async function handleDisconnect(){
+    setMenu(false)
+    await disconnect()
+  }
+
+  return (
+    <div className="wallet">
+      {connected?(
+        <>
+          <button
+            type="button"
+            title={address}
+            aria-expanded={menu}
+            onClick={()=>setMenu(!menu)}
+          >
+            {address.slice(0,4)}…{address.slice(-4)}
+            {capability==='read-only'&&<span className="wallet-badge">Read-only</span>}
+            {' ▾'}
+          </button>
+          {menu&&(
+            <div className="wallet-menu">
+              <div className="wallet-meta">
+                <strong>{walletName}</strong>
+                <span>{capabilityLabel}</span>
+              </div>
+              <button
+                type="button"
+                onClick={()=>navigator.clipboard.writeText(address).then(()=>setStatusMessage('Address copied.'),()=>setStatusMessage(address))}
+              >
+                Copy Address
+              </button>
+              <button type="button" onClick={openPicker}>
+                Switch Wallet
+              </button>
+              <button type="button" onClick={handleDisconnect}>
+                Disconnect
+              </button>
+            </div>
+          )}
+        </>
+      ):connecting?(
+        <button type="button" onClick={cancelConnect}>Cancel connection</button>
+      ):(
+        <button type="button" onClick={openPicker}>Connect Wallet</button>
+      )}
+
+      <dialog ref={dialog} aria-labelledby="picker-title">
+        <div className="wallet-dialog-head">
+          <h2 id="picker-title">Connect a Solana wallet</h2>
+          <button type="button" className="wallet-close" aria-label="Close" onClick={()=>dialog.current?.close()}>×</button>
+        </div>
+
+        <div className="wallet-list">
+          {detectedAdapters.map(w=>(
+            <button
+              key={w.adapter.name}
+              type="button"
+              className="wallet-option"
+              onClick={()=>void handleAdapterSelect(w.adapter.name)}
+            >
+              <img alt="" src={w.adapter.icon} width="28" height="28"/>
+              <span>{w.adapter.name}</span>
+              <small>{w.readyState===WalletReadyState.Installed?'Detected':'Available'}</small>
+            </button>
+          ))}
+
+          {missingPrimary.map(w=>isMobile?(
+            <button
+              key={w.name}
+              type="button"
+              className="wallet-option"
+              onClick={()=>handleMobileSelect(w.name)}
+            >
+              <img alt="" src={w.icon} width="28" height="28"/>
+              <span>{w.name}</span>
+              <small>Mobile app</small>
+            </button>
+          ):(
+            <a
+              key={w.name}
+              className="wallet-option"
+              href={w.downloadUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <img alt="" src={w.icon} width="28" height="28"/>
+              <span>{w.name}</span>
+              <small>Install ↗</small>
+            </a>
+          ))}
+        </div>
+
+        {isMobile&&typeof location!=='undefined'&&(
+          <details className="wallet-fallback">
+            <summary>Open in a wallet browser</summary>
+            {FALLBACK_WALLETS.map(w=>(
+              <a key={w.name} href={walletBrowserUrl(w.name,new URL(location.href))}>
+                <img alt="" src={w.icon} width="20" height="20"/>
+                Open in {w.name}
+              </a>
+            ))}
+          </details>
+        )}
+      </dialog>
+
+      {statusMessage&&<small role="status">{statusMessage}</small>}
+    </div>
+  )
 }

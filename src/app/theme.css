@@ -8,3 +8,21 @@
  .wallet-menu{position:absolute;right:0;z-index:5;background:white}.wallet dialog button{min-height:44px}
  .wallet dialog{max-height:85vh;overflow:auto}.controls{margin:8px 0}input,select{font-size:16px}
 }
+.wallet-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#fff4d9;color:#6f4918;font-size:11px;font-weight:700}
+.wallet-menu{min-width:210px;right:0;top:calc(100% + 6px);border:1px solid #d7dfda;border-radius:10px;display:grid;gap:4px}
+.wallet-meta{padding:6px 8px;border-bottom:1px solid #e6ede8;margin-bottom:4px;text-align:left}
+.wallet-meta strong{display:block;font-size:14px;color:#123d2f}
+.wallet-meta span{display:block;font-size:12px;color:#577168}
+.wallet-menu button{width:100%;text-align:left;padding:8px 10px;border-radius:6px;color:#192f2b;background:transparent}
+.wallet-menu button:hover{background:#eef2ec}
+.wallet-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.wallet-dialog-head h2{margin:0}
+.wallet-close{width:34px;height:34px;border-radius:8px;justify-content:center;font-size:20px;line-height:1;color:#42584e;background:#eef2ec}
+.wallet-list{display:grid;gap:8px}
+.wallet-option{display:flex;width:100%;align-items:center;gap:12px;padding:11px 12px;border:1px solid #d8e1d9;border-radius:10px;background:#fafbf8;color:#192f2b;text-decoration:none;font-weight:600}
+.wallet-option:hover{background:#eef5f0;border-color:#98bdb0}
+.wallet-option img{border-radius:6px;flex-shrink:0}
+.wallet-option small{margin-left:auto;color:#4f6b60;font-weight:500}
+.wallet-fallback{margin-top:12px;border-bottom:none;padding-bottom:0}
+.wallet-fallback a{color:#154d40;text-decoration:none;border-radius:6px}
+.wallet-fallback a:hover{background:#eef2ec}

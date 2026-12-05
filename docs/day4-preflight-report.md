@@ -146,3 +146,33 @@ The Jupiter buy handler binds depositMicro to the full approved base-unit amount
 **Recovery.** In the same wallet browser and site origin, reopen Activity → Execution receipts → Check chain and keeper. An unknown outcome requires checking the saved payer signature and designated trader account before any retry. A successful registration requires confirmed or finalized status, the designated authority and expected flags 62. The read-only pre-registration recovery check returned unknown confirmation, null capability flags and both collateral permissions false. Preserve local storage and the original receipt. If the browser has lost storage, inspect the original signature and trader account directly before proceeding.
 
 WSL type checking, all 72 tests in 28 files and the production build passed. Regression tests cover scope at issue and redemption, wrong owner/action/domain/fee, and preservation of the fee-payer signature after an ambiguous partial-signature submission. All signing in tests used synthetic keys. No live wallet signature, Phoenix submission, deposit, purchase, funding or broadcast occurred.
+
+
+## Standardized wallet connectivity and cross-app mobile signing
+
+### Architecture
+
+EventShield now uses Solana's official React Wallet Adapter stack (`@solana/wallet-adapter-base`, `@solana/wallet-adapter-react`, `@solana/wallet-adapter-react-ui`, `@solana/wallet-adapter-solflare`) alongside `@solana-mobile/wallet-standard-mobile` (Android MWA) and a completed encrypted cross-app universal-link transport for mobile Safari and Chrome (`src/app/wallet-return.ts`, `src/app/wallet-execution.ts`, `src/app/wallet-provider.tsx`, `src/app/wallet-adapter-bridge.ts`).
+
+- Removed redundant direct dependencies on `@wallet-standard/app` and `@solflare-wallet/sdk` (now managed through Wallet Adapter).
+- Preserved `@solana/web3.js` 1.x (`1.99.0`), v0 `VersionedTransaction` handling, partial-signature preservation, Ed25519 verification, pre-broadcast `'signed'` receipt persistence, and server-side `/api/execution` gates.
+- Completed Phantom and Solflare cross-app `signTransaction` universal-link round trips (`/ul/v1/signTransaction`) with NaCl box encryption, one-time state replay protection, 30-minute session TTL, 120-second request expiry, origin binding, account-switch invalidation, cancellation handling, and shared `completeSignedIntent` cryptographic verification.
+- Legacy-only or non-signing adapters are surfaced as `Read-only` and blocked from transaction authorization.
+
+### Wallet and browser capability matrix
+
+| Environment | Phantom | Solflare | Signing transport | v0 & partial signatures |
+|---|---|---|---|---|
+| Desktop Chrome / Brave / Firefox (extension) | Wallet Standard via Wallet Adapter | Wallet Standard / Solflare Adapter | In-page `signTransaction` | Supported |
+| iOS / Android Phantom in-app browser | Wallet Standard via Wallet Adapter | N/A | In-page `signTransaction` | Supported |
+| iOS / Android Solflare in-app browser | N/A | Solflare Wallet Adapter (`SolflareApp`) | In-page `signTransaction` | Supported |
+| Android Chrome (MWA) | Wallet Standard MWA | Wallet Standard MWA | In-page MWA `signTransaction` | Supported |
+| iOS Safari / Mobile Chrome (cross-app) | Encrypted `/ul/v1/connect` + `/ul/v1/signTransaction` | Encrypted `/ul/v1/connect` + `/ul/v1/signTransaction` | Cross-app encrypted universal link (returns to original browser) | Supported (base58 serialized `VersionedTransaction`) |
+| Fallback (mobile) | Explicit "Open in Phantom" link | Explicit "Open in Solflare" link | Wallet in-app browser | Supported |
+
+### Verification
+
+- `npm run typecheck` (`tsc --noEmit`): passed.
+- `npm test` (`vitest run`): 30 test files, 82 tests passed (including 7 new regression tests covering Wallet Adapter capability detection, v0/partial-signature preservation, legacy-only rejection, and Phantom/Solflare cross-app `signTransaction` round trips, replay/expiry/account-switch/tampering rejection, and receipt persistence).
+- `npm run build` (`next build --webpack`): passed cleanly in WSL.
+- Physical iPhone verification remains pending owner testing after deployment.
