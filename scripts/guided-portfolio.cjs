@@ -32,7 +32,7 @@ const assert=require('node:assert/strict')
  count=1
  await page.getByRole('button',{name:/Refresh/}).click()
  await page.getByRole('button',{name:'Find protection for this position'}).click()
- await page.getByText(/0.1 BTC long/).first().waitFor()
+ await page.getByRole('heading',{name:/0.1 BTC long/}).waitFor()
  await page.getByRole('button',{name:'Portfolio',exact:false}).first().click()
  count=2
  await page.getByRole('button',{name:/Refresh/}).click()
@@ -40,7 +40,7 @@ const assert=require('node:assert/strict')
  await page.getByRole('button',{name:/BTC · 0.1/}).last().click()
  await page.getByRole('button',{name:/Discover/}).first().click()
  await page.getByText(/No matching event/).waitFor()
- const market={marketId:'fixture',title:'↓ $55,000',status:'open',rulesPrimary:'BTC/USDT controlled response',closeTime:'1796256000'}
+ const market={marketId:'fixture',title:'↓ $55,000',status:'open',rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $55000; otherwise it resolves to NO.',closeTime:'1796256000'}
  let state='prior_touch_verified',reasons=['Prior qualifying touch established or unknown']
  await page.route('**/api/workspace?view=events**',r=>r.fulfill({json:[market]}))
  await page.route('**/api/workspace?view=analysis**',r=>r.fulfill({json:{market,side:'YES',ref:{at:Date.now()},history:{state,reason:reasons.join(' '),cutoff:Date.now()},cases:[],levels:[],plan:null,result:{suitable:false,quality:{eligible:false,reasons,basis:{reference:'Binance and Phoenix can diverge'}}}}}))
@@ -64,5 +64,3 @@ const assert=require('node:assert/strict')
  console.log('Controlled empty, single and multiple position portfolios and no-match discovery passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
-
-
