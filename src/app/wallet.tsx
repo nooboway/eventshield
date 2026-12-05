@@ -35,7 +35,6 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
     connected,
     connecting,
     isMobile,
-    relayAvailable,
     notice,
     clearNotice,
     setNotice,
@@ -243,7 +242,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
                 >
                   <img alt="" src={w.icon} width="28" height="28"/>
                   <span>{w.name}</span>
-                  <small>{relayAvailable?'Mobile app · encrypted return':'Mobile app'}</small>
+                  <small>Open app</small>
                 </button>
               ):(
                 <a
@@ -261,20 +260,21 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
             </div>
 
             {mounted&&isMobile&&typeof location!=='undefined'&&(
-              <div className="wallet-fallback">
+              <details className="wallet-fallback">
+                <summary>Having trouble returning to this browser?</summary>
                 <p className="wallet-note">
-                  Or open EventShield directly inside your wallet&apos;s in-app browser:
+                  If your browser cannot receive the wallet return directly, you can open EventShield inside your wallet&apos;s built-in browser as an alternative:
                 </p>
                 <div className="wallet-list">
                   {primaryWallets.map(w=>(
                     <a key={w.name} className="wallet-option" href={walletBrowserUrl(w.name,new URL(location.href))}>
                       <img alt="" src={w.icon} width="24" height="24"/>
                       <span>Open in {w.name} browser</span>
-                      <small>In-app ↗</small>
+                      <small>Alternative ↗</small>
                     </a>
                   ))}
                 </div>
-              </div>
+              </details>
             )}
           </>
         )}
