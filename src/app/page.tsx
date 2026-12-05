@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useState} from 'react'
+import {useCallback,useEffect,useState} from 'react'
 import Wallet from './wallet'
 import {Prepare} from './prepare'
 import {CollateralReview} from './collateral'
@@ -18,19 +18,33 @@ const tabs=['Portfolio','Discover','Protection','Activity'] as const
 const icons=['▦','⌕','◇','≋']
 function useRead<T>(query:string){
  const [state,set]=useState<{key:string;data?:T;error?:string}>({key:''})
- useEffect(()=>{if(!query)return;const ctrl=new AbortController()
- fetch('/api/workspace?'+query,{signal:ctrl.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);set({key:query,data:d})}).catch(e=>{if(!ctrl.signal.aborted)set({key:query,error:e.message})})
- return ()=>ctrl.abort()},[query])
- return state.key===query?state:{key:query}
+ const price=query.startsWith('view=reference&')
+ useEffect(()=>{
+  if(!query)return
+  let current=true
+  const ctrl=new AbortController()
+  const fail=(error:string)=>{if(current)set(prev=>({key:query,data:price?prev.data:undefined,error}))}
+  const timer=setTimeout(()=>{fail('Request timed out. Tap Refresh to retry.');current=false;ctrl.abort()},20000)
+  fetch('/api/workspace?'+query,{signal:ctrl.signal,cache:'no-store'}).then(async r=>{
+   if(!r.ok){const body=await r.json().catch(()=>null);throw Error(body?.error??'Market data service returned HTTP '+r.status)}
+   const data=await r.json()
+   if(price&&(!Number.isFinite(Number(data?.price))||Number(data.price)<=0||!Number.isFinite(data.at)))throw Error('BTC price unavailable from the venue.')
+   if(current)set({key:query,data})
+  }).catch(e=>fail(e instanceof Error?e.message:'Request failed. Tap Refresh.')).finally(()=>clearTimeout(timer))
+  return ()=>{current=false;clearTimeout(timer);ctrl.abort()}
+ },[query,price])
+ if(state.key===query)return {...state,stale:!!state.data&&!!state.error}
+ return {key:query,data:price?state.data:undefined,error:undefined,stale:price&&!!state.data}
 }
 export default function Page(){
  const [tab,T]=useState<typeof tabs[number]>('Portfolio'),[owner,O]=useState(''),[mode,V]=useState('Simulate'),[side,S]=useState('long'),[qty,Q]=useState('0.1'),[budget,B]=useState('250'),[target,G]=useState('100'),[days,D]=useState('1'),[fee,F]=useState('1'),[id,I]=useState(''),[filter,K]=useState(''),[authority,A]=useState(''),[inspection,J]=useState(''),[workflow,W]=useState('Protect Existing Position'),[refresh,R]=useState(0)
+ const accountChanged=useCallback((address:string)=>{O(address);P('');V(address?'My wallet':'Simulate')},[])
  const person=mode==='Inspect trader'?inspection:mode==='My wallet'?owner:''
  const ref=useRead<{price:string;at:number}>('view=reference&refresh='+refresh)
  const markets=useRead<EventMarket[]>('view=events&refresh='+refresh)
  const trader=useRead<{accounts:Wire<ReturnType<typeof portfolio>>;slot:number}>(person?'view=trader&owner='+encodeURIComponent(person)+'&r='+refresh:'')
  const positions=useRead<{data:Record<string,unknown>[]}>(owner?'view=positions&owner='+encodeURIComponent(owner)+'&r='+refresh:'')
- useEffect(()=>{if(!owner)return;const timer=setInterval(()=>R(r=>r+1),60000);return()=>clearInterval(timer)},[owner])
+ useEffect(()=>{const timer=setInterval(()=>R(r=>r+1),60000);return()=>clearInterval(timer)},[owner])
  const [leverage,L]=useState('2'),[sort,Y]=useState('Venue order')
  const [positionKey,P]=useState('')
  const actual=trader.data?.accounts.flatMap(a=>a.positions.map(p=>({key:a.index+'-'+p.source.symbol,p}))).find(x=>x.key===positionKey)?.p
@@ -51,14 +65,14 @@ export default function Page(){
  const status=a?.result.suitable?'Suitable (Indicative)':plan?.excessive?'Overhedged · venue minimum':a?.history?.state==='prior_touch_verified'?'Unsuitable · qualifying touch already occurred':a?'Conditional analysis only':estimate.error??'Awaiting market data'
  function field(name:string,v:string,set:(v:string)=>void){return <label>{name}<input type="number" min="0" step="any" value={v} onChange={e=>set(e.target.value)}/></label>}
  const chart=(rows:Row[])=> <Chart rows={rows}/>
- return <><header><a className="brand" href="#portfolio"><img src="/wallet-icon.svg" alt=""/>EventShield</a><span className="headerline">Solana workspace</span><Wallet onAccount={O}/></header>
+ return <><header><a className="brand" href="#portfolio"><img src="/wallet-icon.svg" alt=""/>EventShield</a><span className="headerline">Solana workspace</span><Wallet onAccount={accountChanged}/></header>
  <div className="shell"><aside><nav aria-label="Workspace">{tabs.map((t,i)=><button aria-current={t===tab?'page':undefined} onClick={()=>nav(t)} key={t}><b>{icons[i]}</b>{t}</button>)}</nav><small>Solana · Mainnet data</small></aside>
- <main><div className="title"><div><p className="eyebrow">RISK WORKSPACE</p><h1>{tab==='Portfolio'?'Portfolio overview':tab==='Discover'?'Event discovery':tab==='Protection'?'Protection builder':'Activity & monitoring'}</h1></div><button className="secondary" onClick={()=>R(refresh+1)}>↻ Refresh</button></div>
- {tab==='Portfolio'&&<><div className="mode">{['Simulate','My wallet','Inspect trader'].map(m=><button aria-pressed={m===mode} onClick={()=>{V(m);P('')}} key={m}>{m}</button>)}</div>
+ <main><div className="title"><div><h1>{tab==='Portfolio'?'Portfolio overview':tab==='Discover'?'Event discovery':tab==='Protection'?'Protection builder':'Activity & monitoring'}</h1></div><button className="secondary" onClick={()=>R(refresh+1)}>↻ Refresh</button></div>
+ {tab==='Portfolio'&&<><div className="mode">{(owner?['My wallet','Simulate','Inspect trader']:['Simulate','My wallet','Inspect trader']).map(m=><button aria-pressed={m===mode} onClick={()=>{V(m);P('')}} key={m}>{m}</button>)}</div>
  {mode==='Inspect trader'&&<section><h2>Inspect public trader</h2><label>Public authority<input value={authority} onChange={e=>A(e.target.value)}/></label><Button onClick={()=>J(authority)}>Inspect</Button> <button onClick={()=>{const addr='BJsbrDPdpxvzP35TYJ7gmrcumqxVSqwDeEb4Gg3aV4Ax';A(addr);J(addr)}}>Use public example</button></section>}
  {mode!=='Simulate'&&<section><h2>{label}</h2>{!person?<p>{mode==='My wallet'?'Connect a wallet to view its positions.':'Enter a public trader authority.'}</p>:trader.error?<p>{trader.error}</p>:!trader.data?<p>Loading trader state…</p>:<><p>Verified at slot {trader.data.slot}</p>{!trader.data.accounts.some(a=>a.positions.length)&&<p>No perpetuals positions returned.</p>}{trader.data.accounts.map(acc=><details key={acc.index} open={acc.index===0}><summary>Subaccount {acc.index} · {acc.positions.length} positions</summary><p>Equity {acc.equity?.ui??'unavailable'} · Withdrawable {acc.withdrawable?.ui??'unavailable'}</p>{acc.positions.map(row=><button key={row.source.symbol} onClick={()=>P(acc.index+'-'+row.source.symbol)}>{row.source.symbol} · {row.normalized?.units??row.source.basePositionLots+' lots'} · PnL {usd(row.normalized?.unrealized)}</button>)}</details>)}</>}</section>}
- <article className="hero"><div><span className="pill">{label}</span><p>{mode==='Simulate'?'Hypothetical notional':'Selected position notional'}</p><strong>{usd(mode==='Simulate'?notional:actual?.normalized?.notional)}</strong><p>{quantity||'—'} {actual&&mode!=='Simulate'?actual.source.symbol:'BTC'} · {direction.toUpperCase()}</p></div><div className="orbit" aria-hidden="true">◇</div></article>
- {mode==='Simulate'&&<section><h2>Configure exposure</h2><div className="controls"><label>Position<select value={side} onChange={e=>S(e.target.value)}><option value="long">BTC long</option><option value="short">BTC short</option></select></label>{field('Quantity · BTC',qty,Q)}{field('Assumed leverage · ×',leverage,L)}<label>Example<select value={qty} onChange={e=>Q(e.target.value)}><option value="0.1">0.1 BTC</option><option value="0.001">0.001 BTC</option>{!['0.1','0.001'].includes(qty)&&<option>{qty}</option>}</select></label></div><p>Leverage is a simulation assumption. Liquidation price unavailable.</p><p>BTC reference ask · {ref.data?'$'+ref.data.price:ref.error??'Loading…'}</p></section>}
+ <article className="hero"><div><span className="pill">{label}</span><p>{mode==='Simulate'?'Hypothetical notional':'Selected position notional'}</p><strong>{mode==='Simulate'&&!ref.data?(ref.error?'Price unavailable':'Loading price…'):mode!=='Simulate'&&!actual?'Select a position':usd(mode==='Simulate'?notional:actual?.normalized?.notional)}</strong><p>{mode==='Simulate'&&ref.stale?'Last known price · ':''}{quantity||'—'} {actual&&mode!=='Simulate'?actual.source.symbol:'BTC'} · {direction.toUpperCase()}</p></div><div className="orbit" aria-hidden="true">◇</div></article>
+ {mode==='Simulate'&&<section><h2>Configure exposure</h2><div className="controls"><label>Position<select value={side} onChange={e=>S(e.target.value)}><option value="long">BTC long</option><option value="short">BTC short</option></select></label>{field('Quantity · BTC',qty,Q)}{field('Assumed leverage · ×',leverage,L)}<label>Example<select value={qty} onChange={e=>Q(e.target.value)}><option value="0.1">0.1 BTC</option><option value="0.001">0.001 BTC</option>{!['0.1','0.001'].includes(qty)&&<option>{qty}</option>}</select></label></div><p>Leverage is a simulation assumption. Liquidation price unavailable.</p><p>BTC reference ask · {ref.data?'$'+ref.data.price:ref.error??'Loading…'}{ref.data&&(' · '+(ref.stale||Date.now()-ref.data.at>90000?'Last known':'Updated')+' '+new Date(ref.data.at).toLocaleTimeString())}{ref.data&&ref.error&&' · '+ref.error}</p></section>}
  <div className="pair"><section><h2>Event exposure</h2><p>{current?.title??markets.error??'Discover matching price thresholds'} · {direction==='long'?'Downside':'Upside'}</p><Button onClick={()=>nav('Discover')}>Explore events →</Button></section><section><h2>Protection horizon</h2><p>{days} day horizon · ${budget} hypothetical budget</p><Button variant="outline" onClick={()=>nav('Protection')}>Build protection →</Button></section></div>
  <section><h2>{a?.cases.length?'Scenario comparison':'Historical scenario example'}</h2><p>{a?.cases.length?label:'Day 2 evidence · simulated 0.001 BTC long · $55K touch'}</p>{chart(a?.cases.length?a.cases:sample)}</section></>}
  {tab==='Discover'&&<section><h2>{direction==='long'?'Downside':'Upside'} events</h2><label>Sort markets<select value={sort} onChange={e=>Y(e.target.value)}><option>Venue order</option><option>Soonest expiry</option></select></label><label>Filter by title or market ID<input value={filter} onChange={e=>K(e.target.value)}/></label>{markets.error&&<p role="alert">{markets.error}</p>}{!markets.data&&!markets.error&&<p>Loading Jupiter events…</p>}{events.filter(m=>(m.title+m.marketId).toLowerCase().includes(filter.toLowerCase())).map(m=><details key={m.marketId}><summary>{m.title} <small>{m.marketId} · {m.status}</small></summary><p>{m.rulesPrimary}</p><Button disabled={m.status!=='open'||m.tradable===false} onClick={()=>{I(m.marketId);nav('Protection')}}>Assess contract →</Button></details>)}</section>}
@@ -70,11 +84,3 @@ export default function Page(){
  {tab==='Activity'&&<section><h2>Wallet positions</h2><p>{owner?positions.error??(positions.data?positions.data.data.length+' prediction positions':'Refreshing venue positions…'):'Connect a wallet to read current venue positions.'}</p>{positions.data?.data.map((v,i)=><details key={i}><summary>{String(v.marketId??'Event position')}</summary><p>Position {String((v.pubkey??v.positionPubkey)??'unavailable')} · Value {usd(v.valueUsd as string)} · Claimable {String(v.claimable??'unknown')}</p><Prepare key={owner+String((v.pubkey??v.positionPubkey))} label="Inspect unsigned sale" payload={{owner,position:(v.pubkey??v.positionPubkey),action:'sell'}}/>{v.claimable===true&&<Prepare label="Inspect unsigned claim" payload={{owner,position:(v.pubkey??v.positionPubkey),action:'claim'}}/>}</details>)}<p>Order confirmation and actual acquired exposure are tracked separately. No confirmed EventShield fills in this session.</p>{owner&&<><WalletReceipts owner={owner}/><CollateralReview key={owner} owner={owner}/></>}<Recovery/></section>}
  <footer>EventShield <span>Non-custodial · Read-only workspace</span></footer></main></div></>
 }
-
-
-
-
-
-
-
-
