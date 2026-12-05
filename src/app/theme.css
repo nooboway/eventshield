@@ -4,7 +4,7 @@
  main{padding:12px}.title h1{font-size:1.65rem;line-height:1.15}.title{align-items:center}
  .mode{margin:8px 0}.hero{padding:14px 16px;min-height:0}.hero strong{font-size:2rem}
  .orbit{display:none}section{padding:12px;margin:10px 0}section h2,dialog h2{font-size:1.1rem}
- header .wallet{position:relative}.wallet>small{position:absolute;right:0;top:100%;width:min(75vw,320px);background:white;padding:5px;z-index:4}
+ header{height:auto;min-height:54px;padding-block:6px;gap:8px}header .wallet{max-width:54%;text-align:right}.wallet>small{display:block;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
  .wallet-menu{position:absolute;right:0;z-index:5;background:white}.wallet dialog button{min-height:44px}
  .wallet dialog{max-height:85vh;overflow:auto}.controls{margin:8px 0}input,select{font-size:16px}
 }
