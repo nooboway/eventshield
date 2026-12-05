@@ -190,3 +190,18 @@ EventShield now uses Solana's official React Wallet Adapter stack (`@solana/wall
   - Added `visibilitychange` / `pageshow` recovery in `src/app/wallet-provider.tsx` so switching back manually to the originating browser exits the pending spinner cleanly and preserves pending receipts.
   - Promoted "Open in Phantom browser" and "Open in Solflare browser" as clearly labeled first-class options in the mobile wallet modal.
   - Verified with `npm run typecheck`, `npm test` (30 files, 84 tests passing), and `npm run build`.
+
+### Initiating-browser encrypted callback relay & state machine hardening
+
+- **Removed WalletConnect:** Uninstalled `@walletconnect/solana-adapter`, `@solana/wallet-adapter-react-ui`, and redundant `@solana-mobile/wallet-standard-mobile` (213 packages removed, 0 high-severity audit vulnerabilities, exact versions pinned in `package.json`).
+- **Single wallet state machine (`src/wallet/machine.ts` + `src/app/wallet-provider.tsx`):** Clean `idle → selecting → connecting → connected | error` reducer, installed-only `autoConnect`, proper `select`/`connect` lifecycle, cancellation/timeout rejection of late adapter resolves, and hydration-safe mounting (0 hydration errors).
+- **Browser-agnostic initiating-browser encrypted callback relay (`src/wallet/relay-store.ts`, `/api/wallet-relay`, `/wallet-callback`):**
+  - Uses free-tier Upstash Redis REST API (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or Vercel `KV_REST_API_URL` + `KV_REST_API_TOKEN`) solely for 120-second encrypted callback delivery.
+  - Enforces unpredictable 32-byte `requestId`, SHA-256 `claimHash` session binding, strict same-origin checks, per-IP rate limits (30 req/min), atomic `GETDEL` one-time consumption, replay rejection, and zero logging of callback payloads.
+  - Decryption keys (`dappSecretKey`) and session state remain exclusively in the initiating browser. Whichever browser receives the HTTPS callback acts solely as a delivery intermediary and never establishes a session or authorizes a transaction.
+- **After-connect UX & receipt recovery:** Added `GET /api/workspace?view=balances` (SOL + USDC balances), automatic BTC position selection, meaningful empty states with direct links to Phoenix registration inspection or simulation, pending-signature banner in Activity, and `'abandoned'` receipt state for explicit wallet cancellations (allowing safe retries without weakening signed/unknown/submitted duplicate guards).
+- **Verification (browser emulation & synthetic keys — physical iPhone verification pending owner testing):**
+  - `npm run typecheck`: passed.
+  - `npm test`: **32 test files, 89 tests passed**.
+  - `npm run build`: passed cleanly in 13.4s with zero warnings.
+  - Real Chromium Playwright E2E (`scripts/wallet-e2e.mjs`) against production `next start`: passed both Desktop Wallet Standard flow (0 hydration errors) and Two-Isolated-Browser-Context encrypted relay flow + intermediary-only invariant + replay rejection.

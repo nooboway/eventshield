@@ -5,6 +5,8 @@ import {jupiter} from '../../../venues/jupiter'
 import {portfolio} from '../../../risk/portfolio'
 import {cached} from '../../../product/cache'
 import {decimal} from '../../../risk/engine'
+import {readRpc} from '../../../rpc/read'
+const USDC_MINT=new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 export const maxDuration=60
 export async function GET(req:Request){
  const q=new URL(req.url).searchParams,view=q.get('view')
@@ -16,6 +18,25 @@ export async function GET(req:Request){
  else if(view==='analysis')data=await analysis(q)
  else if(view==='events')data=await discovery()
  else if(view==='positions')data=await jupiter.positions(new PublicKey(q.get('owner')||'').toBase58())
+ else if(view==='balances'){
+  const ownerKey=new PublicKey(q.get('owner')||'')
+  data=await readRpc(async conn=>{
+   const [lamports,tokens]=await Promise.all([
+    conn.getBalance(ownerKey),
+    conn.getParsedTokenAccountsByOwner(ownerKey,{mint:USDC_MINT}),
+   ])
+   const usdcMicro=tokens.value.reduce((sum,acc)=>{
+    const amount=(acc.account.data as {parsed?:{info?:{tokenAmount?:{amount?:string}}}}).parsed?.info?.tokenAmount?.amount
+    return sum+(amount?BigInt(amount):0n)
+   },0n)
+   return {
+    solLamports:String(lamports),
+    solUi:(lamports/1e9).toFixed(4),
+    usdcMicro:String(usdcMicro),
+    usdcUi:(Number(usdcMicro)/1e6).toFixed(2),
+   }
+  })
+ }
  else if(view==='trader'){
   const ph=phoenix(),owner=new PublicKey(q.get('owner')||'').toBase58()
   const state=await ph.trader(owner),markets=await cached('markets',60000,ph.markets)

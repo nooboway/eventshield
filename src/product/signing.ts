@@ -29,7 +29,7 @@ export type ClientApproval = Omit<ApprovedIntent,'wire'> & {wire:string;review:s
 
 export interface SigningPorts {
   authorized(intent:ApprovedIntent):Promise<boolean>
-  persist(intent:ApprovedIntent,state:'intent'|'signed'|'unknown'|'submitted',signature?:Uint8Array):void
+  persist(intent:ApprovedIntent,state:'intent'|'signed'|'unknown'|'submitted'|'abandoned',signature?:Uint8Array):void
   submit(intent:ApprovedIntent,wire:Uint8Array):Promise<Uint8Array>
 }
 

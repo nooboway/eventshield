@@ -1,5 +1,4 @@
 import './theme.css'
-import '@solana/wallet-adapter-react-ui/styles.css'
 import {EventShieldWalletProvider} from './wallet-provider'
 
 export const metadata={title:'EventShield | Risk workspace'}
