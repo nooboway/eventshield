@@ -26,3 +26,6 @@
 .wallet-fallback{margin-top:14px;padding-top:12px;border-top:1px solid #e6ede8}
 .wallet-note{font-size:12px;line-height:1.4;color:#4f6b60;margin:0 0 8px;text-align:left}
 .wallet-recovery-links a{color:#105c4c;font-weight:600;text-decoration:underline}
+
+.entry,.guide{max-width:56rem;padding:clamp(18px,4vw,46px)}.entry h2{font-size:clamp(1.8rem,3.2vw,3.2rem);max-width:21ch;line-height:1.08;margin:18px 0}.entry .controls button,.guide .mode button{padding:12px;border-radius:7px;border:1px solid #abc6b9}.entry .controls button:first-child,.guide .mode button:last-child{background:#155646;color:white}.guide label{margin:14px 0;max-width:28rem}.guide strong{display:inline;font-size:inherit}.guide .mode{background:transparent;gap:8px}.guide h2{font-size:clamp(1.45rem,3vw,2.2rem)}.guide figure{margin:20px 0}.entry button:focus-visible,.guide button:focus-visible{outline:3px solid #3279a4;outline-offset:2px}
+@media(max-width:750px){nav{grid-template-columns:repeat(3,1fr)}.entry .controls{display:grid}.guide .mode{flex-wrap:wrap}}

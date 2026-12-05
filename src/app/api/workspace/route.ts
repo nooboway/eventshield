@@ -1,3 +1,4 @@
+import {readRpc} from '../../../rpc/read'
 import {PublicKey} from '@solana/web3.js'
 import {analysis,discovery,reference} from '../../../product/analysis'
 import {phoenix} from '../../../venues/phoenix'
@@ -16,7 +17,13 @@ export async function GET(req:Request){
  else if(view==='analysis')data=await analysis(q)
  else if(view==='events')data=await discovery()
  else if(view==='positions')data=await jupiter.positions(new PublicKey(q.get('owner')||'').toBase58())
- else if(view==='trader'){
+ else if(view==='balances'){
+  const owner=new PublicKey(q.get('owner')||'')
+  data=await readRpc(async rpc=>{
+   const [sol,tokens]=await Promise.all([rpc.getBalance(owner),rpc.getParsedTokenAccountsByOwner(owner,{mint:new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')})])
+   return {sol,usdc:tokens.value.reduce((total,row)=>total+BigInt(row.account.data.parsed.info.tokenAmount.amount),0n).toString()}
+  })
+ }else if(view==='trader'){
   const ph=phoenix(),owner=new PublicKey(q.get('owner')||'').toBase58()
   const state=await ph.trader(owner),markets=await cached('markets',60000,ph.markets)
   const metadata=new Map<string,{exponent:number;reference:bigint}>()
