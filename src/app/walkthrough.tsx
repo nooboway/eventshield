@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {decimal,exposure,value,scenario,type Exposure,type Market} from '../risk/engine'
+import {decimal,exposure,value,size,scenario,type Exposure,type Market} from '../risk/engine'
 import {parseRule,protectiveSide,outcome,type Horizon} from '../risk/resolution'
 import {protectionEstimate} from '../risk/protection'
 import {Chart,usd} from './chart'
@@ -37,8 +37,8 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
  const loss=p&&ap?-value(p,ap-p.reference):null
  const portfolio=p?exposure(p):null
  const markets=useRead<(Market&{pricing?:{buyYesPriceUsd?:string;buyNoPriceUsd?:string}})[]>(step?'view=events&sample=1':'')
- const live=(markets.data??[]).filter(m=>{const rule=m.rulesPrimary&&parseRule(m);const side=p&&rule&&protectiveSide(rule,p);return !!(side&&rule&&ap&&m.status==='open'&&m.tradable!==false&&Number(m.closeTime)>Date.now()/1000&&outcome(rule,side,{price:ap,complete:true,priorTouch:'no'})===true)})
- const now=Date.UTC(2026,11,1)/1000,end=now+86400
+ const live=(markets.data??[]).filter(m=>{const rule=m.rulesPrimary&&parseRule(m);const side=p&&rule&&protectiveSide(rule,p);return !!(side&&rule&&ap&&m.status==='open'&&m.result===null&&m.tradable!==false&&Number(m.closeTime)>Date.now()/1000&&outcome(rule,side,{price:ap,complete:true,priorTouch:'no'})===true)})
+ const [now]=useState(()=>Math.floor(Date.now()/1000)),end=now+7*86400
  const fixtures=[0.05,0.1].map((distance,i)=>{
  const price=Math.max(1,Math.round(anchor*(1+(down?-distance:distance))))
  return {marketId:'sample-'+i,title:'BTC closes '+(down?'at or below ':'at or above ')+'$'+price,status:'open',result:null,tradable:true,openTime:String(now),closeTime:String(end),rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or '+(down?'below':'above')+' $'+price+'; otherwise it resolves to NO.'}
@@ -50,13 +50,23 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
  const observed=useRead<Wire<Awaited<ReturnType<typeof analysis>>>>(liveQuery)
  const evidence=observed.data
  const horizon:Horizon={observationStart:now,observationEnd:end,protectStart:now,protectEnd:end,acquired:now,expiry:end,hedgeExit:null,cashAvailable:null,priorTouch:'unknown'}
- const levels=fixture?[{ask:decimal(marketId==='sample-0'?'0.25':'0.12'),size:decimal(marketId==='sample-0'?'500':'150')}]:evidence?.levels.map(l=>({ask:BigInt(l.ask),size:BigInt(l.size)}))??[]
+ const levels=fixture?[{ask:decimal(marketId==='sample-0'?'0.25':'0.12'),size:decimal(marketId==='sample-0'?'1200':'150')}]:evidence?.levels.map(l=>({ask:BigInt(l.ask),size:BigInt(l.size)}))??[]
  const fee=100n,b=positive(budget),t=mode==='Budget'?10000n:positive(target,2)
- const eligible=fixture||!!(evidence?.result.quality.eligible&&evidence.result.quality.reasons.length===0&&evidence.side===side&&(evidence.market.tradable===true||(evidence.market.tradable===undefined&&evidence.market.marketId.startsWith('POLY-'))))
+ const eligible=(fixture&&Date.now()/1000<end)||!!(evidence?.result.quality.eligible&&evidence.result.quality.reasons.length===0&&evidence.side===side&&(evidence.market.tradable===true||(evidence.market.tradable===undefined&&evidence.market.marketId.startsWith('POLY-'))))
  const asOf=evidence&&'asOf' in evidence.result.indicative?evidence.result.indicative.asOf:0
  const fresh=fixture||(asOf<=Date.now()/1000&&Date.now()/1000-asOf<=30&&Number(market?.closeTime)>Date.now()/1000&&(!evidence?.history||Math.floor(Date.now()/60000)*60000<=evidence.history.cutoff))
  const result=p&&market&&loss&&loss>0n&&side&&eligible&&fresh&&b&&t&&t<=10000n?protectionEstimate({market:fixture?market:evidence!.market,position:p,side,now:fixture?now:evidence!.result.horizon.acquired,horizon:fixture?horizon:evidence!.result.horizon,book:{kind:'indicative',asOf:fixture?now:asOf,levels},limits:{budget:b,targetBps:t,loss,minOrder:decimal('5'),maxOrder:null,feeBps:fee}}):null
  const plan=result&&'value' in result.indicative?result.indicative.value:null
+ // A full-book sweep uses the same lot grid, per-level rounding and fee calculation as the plan.
+ const depth=levels.reduce((sum,l)=>sum+l.size/10000n*10000n,0n)
+ const limits={budget:depth*2n,loss:depth,targetBps:10000n,minOrder:decimal('5'),maxOrder:null,feeBps:fee}
+ const capacity=depth>0n&&loss&&loss>0n&&eligible&&fresh?size(levels,limits):null
+ const capCost=capacity?capacity.cost+capacity.fees:0n
+ const capNet=capacity?capacity.contracts-capCost:0n
+ const fullTarget=capacity&&loss?size(levels,{...limits,loss}):null
+ const sliderMax=fullTarget?Number(fullTarget.cost+fullTarget.fees)/1e6:0
+ const capBps=loss&&loss>0n?capNet*10000n/loss:0n
+ const reason=!plan?'Suitability or price evidence pending':plan.warning?'Venue minimum would overhedge':!plan.contracts?'Venue minimum':plan.contracts===capacity?.contracts?'Order-book depth':plan.estimatedCoverageBps<plan.targetBps?'Spending limit and contract increments':plan.excessNetPayout>0n?'Target reached to contract precision':'Coverage target reached'
  const observation=rule?.kind==='touch'?positive(extreme):exit
  const pathValid=rule?.kind!=='touch'||(observation&&exit&&(rule.down?observation<=exit:observation>=exit))
  const row=p&&plan&&rule&&side&&exit&&pathValid?scenario(p,exit,plan,outcome(rule,side,{price:observation,complete:true,priorTouch:fixture?'unknown':evidence!.result.horizon.priorTouch}),'Aligned Phoenix and Binance scenario'):null
@@ -85,12 +95,14 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
  const rule=parseRule(m)!,side=protectiveSide(rule,p!)!,quote=side==='YES'?m.pricing?.buyYesPriceUsd:m.pricing?.buyNoPriceUsd
  return <article key={m.marketId}><button onClick={()=>I(m.marketId)}>{m.title} · {side}</button><p>{rule.kind==='touch'?'Touch':'At close'} · Threshold {money(rule.threshold)} · Ends {new Date(Number(m.closeTime)*1000).toUTCString()} · Listed buy price {quote&&/^\d+$/.test(quote)?money(BigInt(quote)):'unavailable'}</p></article>
  })}</details>}
- <h3>Try a simulated market</h3><div className="hedge-options">{fixtures.map((m,i)=><button key={m.marketId} onClick={()=>I(m.marketId)}><small>Example · terminal price</small><b>{m.title}</b><span>YES costs {i?'$0.12':'$0.25'} per contract. Pays $1 if the Binance close meets the threshold on Dec 2, 2026 at 00:00 UTC.</span><span>{ap&&outcome(parseRule(m)!,'YES',{price:ap,complete:true,priorTouch:'no'})?'Would win at your selected adverse price.':'Requires a larger move than your scenario.'}</span></button>)}</div>
+ <h3>Try a simulated market</h3><div className="hedge-options">{fixtures.map((m,i)=><button key={m.marketId} onClick={()=>I(m.marketId)}><small>Example · terminal price</small><b>{m.title}</b><span>YES costs {i?'$0.12':'$0.25'} per contract with {i?'150':'1,200'} assumed contracts available. Pays $1 if the Binance close meets the threshold at the hypothetical expiry on {new Date(end*1000).toUTCString()}.</span><span>{ap&&outcome(parseRule(m)!,'YES',{price:ap,complete:true,priorTouch:'no'})?'Would win at your selected adverse price.':'Requires a larger move than your scenario.'}</span></button>)}</div>
  <p>{markets.error??(!markets.data?'Reading Jupiter listings…':live.length?live.length+' directionally relevant Jupiter contracts. Select one to inspect history and book.':'No matching live contract returned. Simulated alternatives are available.')}</p>
- </>}{market&&<><button onClick={()=>I('')}>Change market</button><h3>{market.title}</h3><p><strong>{side??'No protective side'} · {levels[0]?money(levels[0].ask)+' per contract':'Price unavailable'}</strong></p><p>{fixture?'Simulated market and depth':'Jupiter listing · indicative depth'} · {rule?.kind} · {new Date(Number(market.closeTime)*1000).toUTCString()}</p><details><summary>Resolution and market depth</summary><p>{market.rulesPrimary}</p>{levels.map((l,i)=><p key={i}>{money(l.ask)} × {Number(l.size)/1e6} contracts</p>)}</details>
+ </>}{market&&<><button onClick={()=>I('')}>Change market</button><h3>{market.title}</h3><p><strong>{side??'No protective side'} · {levels[0]?money(levels[0].ask)+' per contract':'Price unavailable'}</strong></p><p>{fixture?'Simulated market and assumed depth':'Jupiter listing · indicative depth'} · {rule?.kind} · {new Date(Number(market.closeTime)*1000).toUTCString()}</p><details><summary>Resolution and market depth</summary><p>{market.rulesPrimary}</p>{levels.map((l,i)=><p key={i}>{money(l.ask)} × {Number(l.size)/1e6} contracts</p>)}</details>
  <div className="controls"><label>Size by<select value={mode} onChange={ev=>V(ev.target.value)}><option>Coverage</option><option>Budget</option></select></label>{numberField('Spending limit · USD',budget,B)}{mode==='Coverage'&&numberField('Target offset · %',target,T)}</div>
- <label>{mode==='Coverage'?'Target coverage slider':'Budget slider'}<input type="range" min="1" max={mode==='Coverage'?100:Math.max(500,Number(budget)||500)} value={mode==='Coverage'?target:budget} onChange={ev=>(mode==='Coverage'?T:B)(ev.target.value)}/></label>
- {win&&lose&&plan?<><div className="hedge-bill"><small>Estimated hedge cost, including fees</small><b>{money(win.outlay)}</b><p>You want to offset {mode==='Coverage'?target:100}% of {money(loss)}. If the prediction wins, the net gain is {money(win.hedge)}, covering {Number(plan.estimatedCoverageBps)/100}%.</p></div>
+ <label>{mode==='Coverage'?'Target coverage slider':'Budget slider'}<input type="range" disabled={mode==='Budget'&&!sliderMax} min={mode==='Coverage'?1:0.01} step={mode==='Coverage'?1:0.01} max={mode==='Coverage'?100:Math.max(0.01,Math.ceil(sliderMax*100)/100)} value={mode==='Coverage'?target:Math.min(Number(budget),Math.ceil(sliderMax*100)/100)} onChange={ev=>(mode==='Coverage'?T:B)(ev.target.value)}/></label>
+ {win&&lose&&plan?<><div className="hedge-bill"><small>Estimated hedge cost, including fees</small><b>{money(win.outlay)}</b><p>Spending limit {money(b)} · Unused budget {money(b!-win.outlay)}</p><p><strong>{reason}</strong></p>
+ {capacity&&<p>{fixture?'Simulated capacity':'Visible indicative depth'}: {Number(capacity.contracts)/1e6} contracts · Maximum spend including fees {money(capCost)} · Maximum conditional offset {Number(capBps)/100}% of scenario loss.</p>}
+ {b&&b>capCost&&capacity?<p>Your limit exceeds the available depth. Additional spending cannot be executed against these levels.</p>:null}<p>You want to offset {mode==='Coverage'?target:100}% of {money(loss)}. If the prediction wins, the net gain is {money(win.hedge)}, covering {Number(plan.estimatedCoverageBps)/100}%.</p></div>
  <div className="outcomes">{[['Without hedge',win.perp],['If the hedge wins',win.combined],['Stress test · no payout',lose.combined]].map(([label,n])=><div key={String(label)}><small>{String(label)}</small><b>{money(n as bigint)}</b></div>)}</div>
  <p>The no-payout stress test holds the Phoenix loss fixed and assumes the prediction pays zero. The closing-price simulation below applies the contract’s actual resolution rule to the assumed Binance price path.</p><details><summary>Contract quantity and costs</summary><p>{Number(plan.contracts)/1e6} contracts · Premium {money(plan.cost)} · Assumed fees {money(plan.fees)} · Winning payout {money(plan.contracts)}</p></details><p>{plan.warning??(!plan.contracts?'Below the minimum acquisition size.':plan.estimatedCoverageBps<plan.targetBps?(plan.contracts+10000n>levels.reduce((n,l)=>n+l.size/10000n*10000n,0n)?'Available contracts limit the attainable offset. A larger budget cannot add liquidity.':'Your spending limit caps the attainable offset. Increase the budget to explore more coverage.'):'Target attainable under the displayed assumptions.')}</p>
  {numberField('Simulated closing price · USD',exitPrice,C)}{rule?.kind==='touch'&&numberField('Binance window '+(rule.down?'low':'high'),extreme,X)}
