@@ -1,12 +1,12 @@
 import {PublicKey} from '@solana/web3.js'
-import {analysis,discovery,reference,simulationReference} from '../../../product/analysis'
+import {analysis,discovery,normalizeAsset,reference,simulationReference} from '../../../product/analysis'
 import {phoenix} from '../../../venues/phoenix'
 import {jupiter} from '../../../venues/jupiter'
 import {portfolio} from '../../../risk/portfolio'
 import {cached} from '../../../product/cache'
 import {decimal} from '../../../risk/engine'
 import {readRpc} from '../../../rpc/read'
-const USDC_MINT=new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+import {readWalletPortfolio} from '../../../product/wallet-portfolio'
 export const maxDuration=60
 export async function GET(req:Request){
  const q=new URL(req.url).searchParams,view=q.get('view')
@@ -14,28 +14,25 @@ export async function GET(req:Request){
  if(restricted&&['analysis','events','positions'].includes(view??''))return Response.json({error:'Prediction data restricted in this region'},{status:403})
  try{
  let data:unknown
- if(view==='reference')data=q.get('sample')==='1'?await simulationReference():await reference()
+ if(view==='reference'){
+  const asset=normalizeAsset(q.get('asset'))
+  data=q.get('sample')==='1'?await simulationReference(asset):await reference(asset)
+ }
  else if(view==='analysis')data=await analysis(q)
  else if(view==='events')data=await discovery()
  else if(view==='positions')data=await jupiter.positions(new PublicKey(q.get('owner')||'').toBase58())
- else if(view==='balances'){
-  const ownerKey=new PublicKey(q.get('owner')||'')
-  data=await readRpc(async conn=>{
-   const [lamports,tokens]=await Promise.all([
-    conn.getBalance(ownerKey),
-    conn.getParsedTokenAccountsByOwner(ownerKey,{mint:USDC_MINT}),
-   ])
-   const usdcMicro=tokens.value.reduce((sum,acc)=>{
-    const amount=(acc.account.data as {parsed?:{info?:{tokenAmount?:{amount?:string}}}}).parsed?.info?.tokenAmount?.amount
-    return sum+(amount?BigInt(amount):0n)
-   },0n)
-   return {
-    solLamports:String(lamports),
-    solUi:(lamports/1e9).toFixed(4),
-    usdcMicro:String(usdcMicro),
-    usdcUi:(Number(usdcMicro)/1e6).toFixed(2),
-   }
-  })
+ else if(view==='balances'||view==='wallet-portfolio'){
+  const ownerAddr=new PublicKey(q.get('owner')||'').toBase58()
+  const [solRef,btcRef,ethRef]=await Promise.all([
+   simulationReference('SOL').catch(()=>null),
+   simulationReference('BTC').catch(()=>null),
+   simulationReference('ETH').catch(()=>null),
+  ])
+  const pricesMicro:{SOL?:bigint;BTC?:bigint;ETH?:bigint}={}
+  if(solRef)pricesMicro.SOL=decimal(solRef.price)
+  if(btcRef)pricesMicro.BTC=decimal(btcRef.price)
+  if(ethRef)pricesMicro.ETH=decimal(ethRef.price)
+  data=await readRpc(conn=>readWalletPortfolio(conn,ownerAddr,pricesMicro))
  }
  else if(view==='trader'){
   const ph=phoenix(),owner=new PublicKey(q.get('owner')||'').toBase58()

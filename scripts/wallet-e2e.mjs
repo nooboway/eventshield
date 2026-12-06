@@ -15,9 +15,25 @@ async function mockWorkspace(page,solUi='0.1291',usdcUi='10.11'){
   await page.route('**/api/workspace**',async route=>{
     const u=new URL(route.request().url())
     const view=u.searchParams.get('view')
-    if(view==='reference')return route.fulfill({contentType:'application/json',body:JSON.stringify({price:'43200',at:Date.now()})})
-    if(view==='events')return route.fulfill({contentType:'application/json',body:JSON.stringify([])})
-    if(view==='balances')return route.fulfill({contentType:'application/json',body:JSON.stringify({solLamports:'129122533',solUi,usdcMicro:'10111997',usdcUi})})
+    const asset=u.searchParams.get('asset')||'BTC'
+    if(view==='reference'){
+      const prices={BTC:'43200',ETH:'2550',SOL:'125'}
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({price:prices[asset]||'43200',at:Date.now(),asset})})
+    }
+    if(view==='events')return route.fulfill({contentType:'application/json',body:JSON.stringify([
+      {marketId:'POLY-1339768',title:'↓ 40,000',status:'open',tradable:true,closeTime:String(Math.floor(Date.now()/1000)+86400*30),rulesPrimary:'This market resolves to YES if the Binance BTC/USDT price touches or falls below $40,000 between November 24, 2025, 14:00 and December 31, 2026, 23:59 in the ET timezone; otherwise it resolves to NO.'},
+      {marketId:'POLY-MACRO-1',title:'Fed cuts rates by 25 bps',status:'open',tradable:true,closeTime:String(Math.floor(Date.now()/1000)+86400*30),rulesPrimary:'Resolves to YES if the FOMC cuts the federal funds target range by 25 bps.'},
+    ])})
+    if(view==='balances')return route.fulfill({contentType:'application/json',body:JSON.stringify({
+      address:'fixture',slot:478000001,refreshedAt:Date.now(),
+      totalPricedUsdMicro:'19150000',pricedCount:2,unpricedCount:1,
+      solLamports:'129122533',solUi,usdcMicro:'10111997',usdcUi,
+      holdings:[
+        {mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',symbol:'USDC',name:'USD Coin',program:'spl-token',decimals:6,rawAmount:'10111997',uiAmount:usdcUi,priceStatus:'priced',unitPriceMicro:'1000000',usdValueMicro:'10111997',accountCount:1},
+        {mint:'native:SOL',symbol:'SOL',name:'Solana',program:'native',decimals:9,rawAmount:'129122533',uiAmount:solUi,priceStatus:'priced',unitPriceMicro:'70000000',usdValueMicro:'9038003',accountCount:1},
+        {mint:'Unpriced11111111111111111111111111111111111',symbol:'Unpr…1111',name:'Unknown SPL Token',program:'token-2022',decimals:6,rawAmount:'50000000',uiAmount:'50',priceStatus:'unpriced',unitPriceMicro:null,usdValueMicro:null,accountCount:1},
+      ],
+    })})
     if(view==='trader')return route.fulfill({contentType:'application/json',body:JSON.stringify({slot:477260424,accounts:[]})})
     if(view==='positions')return route.fulfill({contentType:'application/json',body:JSON.stringify({data:[]})})
     return route.continue()
@@ -89,9 +105,28 @@ async function run(){
 
     const shortDesktop=desktopAddr.slice(0,4)+'…'+desktopAddr.slice(-4)
     await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).waitFor({timeout:5000})
-    await desktopPage.getByText('0.1291 SOL').waitFor({timeout:5000})
-    await desktopPage.getByText('$10.11').waitFor({timeout:5000})
-    await desktopPage.getByRole('button',{name:/Inspect Phoenix registration/}).waitFor({timeout:5000})
+    await desktopPage.getByText('0.1291 SOL').first().waitFor({timeout:5000})
+    await desktopPage.getByText('$10.11').first().waitFor({timeout:5000})
+    await desktopPage.getByText('Price unavailable').waitFor({timeout:5000})
+    await desktopPage.getByRole('button',{name:/Try a sample trade/}).waitFor({timeout:5000})
+    // Verify Discover shows both Verified direct hedges and Research-only markets
+    await desktopPage.getByRole('button',{name:/Discover/}).click()
+    await desktopPage.getByText('Verified direct BTC hedges').waitFor({timeout:5000})
+    await desktopPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
+    // Verify Guided Walkthrough (multi-asset ETH + BTC budget/loss-offset sizing) at 390px mobile width
+    await desktopPage.setViewportSize({width:390,height:844})
+    await desktopPage.getByRole('button',{name:/Sample/}).click()
+    await desktopPage.getByLabel('Asset').selectOption('ETH')
+    await desktopPage.getByText(/ETH risk simulation mode/).waitFor({timeout:5000})
+    await desktopPage.getByLabel('Asset').selectOption('BTC')
+    await desktopPage.getByRole('button',{name:/Step 3: Explore protection/}).click()
+    await desktopPage.getByRole('button',{name:/Simulated example/}).first().click()
+    await desktopPage.getByRole('button',{name:/I have a protection budget/}).click()
+    await desktopPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
+    await desktopPage.getByText('Actual attainable protection').waitFor({timeout:5000})
+    const overflow=await desktopPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
+    assert(overflow<=4,'Mobile horizontal overflow detected: '+overflow+'px')
+    await desktopPage.setViewportSize({width:1280,height:900})
 
     await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).click()
     await desktopPage.getByRole('menu').waitFor()
@@ -130,7 +165,7 @@ async function run(){
     await samePage.goto(sameCb.redirectHref,{waitUntil:'networkidle'})
     const shortSame=sameCb.address.slice(0,4)+'…'+sameCb.address.slice(-4)
     await samePage.getByRole('button',{name:new RegExp(shortSame)}).waitFor({timeout:5000})
-    await samePage.getByText('0.2500 SOL').waitFor({timeout:5000})
+    await samePage.getByText('0.2500 SOL').first().waitFor({timeout:5000})
     // Disconnect cleanly
     await samePage.getByRole('button',{name:new RegExp(shortSame)}).click()
     await samePage.getByRole('menuitem',{name:'Disconnect'}).click()
@@ -187,7 +222,7 @@ async function run(){
       await pageA.evaluate(()=>window.dispatchEvent(new Event('focus')))
       const shortAddr=cb.address.slice(0,4)+'…'+cb.address.slice(-4)
       await pageA.getByRole('button',{name:new RegExp(shortAddr)}).waitFor({timeout:8000})
-      await pageA.getByText('0.0500 SOL').waitFor({timeout:5000})
+      await pageA.getByText('0.0500 SOL').first().waitFor({timeout:5000})
       await pageA.getByRole('button',{name:new RegExp(shortAddr)}).click()
       await pageA.getByRole('menuitem',{name:'Disconnect'}).click()
       await pageA.getByRole('button',{name:'Connect Wallet'}).waitFor({timeout:5000})

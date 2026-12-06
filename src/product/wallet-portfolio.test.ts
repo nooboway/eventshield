@@ -1,0 +1,52 @@
+import {expect,it} from 'vitest'
+import {buildWalletPortfolio} from './wallet-portfolio'
+
+it('handles empty wallets cleanly with zero balances and zero holdings',()=>{
+  const snap=buildWalletPortfolio({
+    address:'5TxK11111111111111111111111111111111111tDtK',
+    slot:478000000,
+    refreshedAt:1796500000000,
+    solLamports:0n,
+    tokenAccounts:[],
+    pricesMicro:{SOL:70_000000n},
+  })
+  expect(snap.holdings).toEqual([])
+  expect(snap.totalPricedUsdMicro).toBe('0')
+  expect(snap.pricedCount).toBe(0)
+  expect(snap.unpricedCount).toBe(0)
+  expect(snap.solUi).toBe('0.0000')
+  expect(snap.usdcUi).toBe('0.00')
+})
+
+it('aggregates multiple SPL/Token-2022 accounts per mint, prices known assets, and labels unpriced tokens honestly',()=>{
+  const snap=buildWalletPortfolio({
+    address:'4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a',
+    slot:478000001,
+    refreshedAt:1796500001000,
+    solLamports:129_122_533n, // ~0.1291 SOL
+    tokenAccounts:[
+      // Two separate USDC accounts should aggregate without double-counting
+      {mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',rawAmount:6_000_000n,decimals:6,program:'spl-token'},
+      {mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',rawAmount:4_111_997n,decimals:6,program:'spl-token'},
+      // Zero-balance dust account should be ignored
+      {mint:'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',rawAmount:0n,decimals:6,program:'spl-token'},
+      // Unpriced Token-2022 token
+      {mint:'UnknownMint11111111111111111111111111111111',rawAmount:250_000_000n,decimals:6,program:'token-2022'},
+    ],
+    pricesMicro:{SOL:70_000000n},
+  })
+
+  expect(snap.usdcUi).toBe('10.11')
+  expect(snap.solUi).toBe('0.1291')
+  expect(snap.pricedCount).toBe(2) // USDC + SOL
+  expect(snap.unpricedCount).toBe(1) // UnknownMint
+  expect(snap.holdings[0].symbol).toBe('USDC')
+  expect(snap.holdings[0].accountCount).toBe(2)
+  expect(snap.holdings[0].usdValueMicro).toBe('10111997')
+  expect(snap.holdings[1].symbol).toBe('SOL')
+  expect(snap.holdings[2].priceStatus).toBe('unpriced')
+  expect(snap.holdings[2].usdValueMicro).toBeNull()
+  expect(snap.holdings[2].program).toBe('token-2022')
+  // Total priced USD = $10.111997 + ~$9.038577 = ~$19.150574
+  expect(BigInt(snap.totalPricedUsdMicro)).toBe(10111997n+(129_122_533n*70_000000n)/1_000_000_000n)
+})

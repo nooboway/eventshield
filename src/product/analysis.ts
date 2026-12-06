@@ -5,13 +5,17 @@ import {protectiveSide,parseRule,outcome} from '../risk/resolution'
 import {protectionEstimate} from '../risk/protection'
 import {verifyHistory,observationWindow} from './history'
 import {cached} from './cache'
-export const reference=()=>cached('phoenix/BTC',10000,async()=>({price:String((await phoenix().book('BTC')).asks[0][0]),at:Date.now()}))
-export const simulationReference=()=>cached('phoenix/BTC/mid',10000,async()=>{
- const book=await phoenix().book('BTC')
+export type SupportedAsset = 'BTC' | 'ETH' | 'SOL'
+export function normalizeAsset(raw:string|null|undefined):SupportedAsset{
+ return raw==='ETH'||raw==='SOL'?raw:'BTC'
+}
+export const reference=(asset:SupportedAsset='BTC')=>cached('phoenix/'+asset,10000,async()=>({price:String((await phoenix().book(asset)).asks[0][0]),at:Date.now(),asset}))
+export const simulationReference=(asset:SupportedAsset='BTC')=>cached('phoenix/'+asset+'/mid',10000,async()=>{
+ const book=await phoenix().book(asset)
  const bid=decimal(String(book.bids[0]?.[0])),ask=decimal(String(book.asks[0]?.[0]))
  if(bid<=0n||ask<bid)throw Error('Two-sided Phoenix price unavailable')
  const mid=(bid+ask)/2n
- return {price:String(mid/1000000n)+'.'+String(mid%1000000n).padStart(6,'0'),at:Date.now()}
+ return {price:String(mid/1000000n)+'.'+String(mid%1000000n).padStart(6,'0'),at:Date.now(),asset}
 })
 export async function discovery(){
  return cached('events/crypto',15000,async()=>{
