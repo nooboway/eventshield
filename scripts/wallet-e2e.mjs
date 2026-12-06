@@ -64,6 +64,62 @@ async function run(){
   const browser=await chromium.launch({executablePath:CHROME_PATH,headless:true})
   try{
     // =========================================================================
+    // TEST 0: Complete Wallet-Free Beginner Journey (390px Mobile, All Tabs)
+    // =========================================================================
+    const journeyCtx=await browser.newContext({viewport:{width:390,height:844},userAgent:MOBILE_UA,isMobile:true,hasTouch:true})
+    const jPage=await journeyCtx.newPage()
+    const jErrors=[]
+    jPage.on('pageerror',e=>jErrors.push(e.message))
+    await mockWorkspace(jPage)
+    const checkFit=async(label)=>{
+      const ov=await jPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
+      assert(ov<=4,'Mobile horizontal overflow on '+label+': '+ov+'px')
+    }
+    await jPage.goto(BASE_URL,{waitUntil:'networkidle'})
+    await jPage.getByText(/A perpetual trade gains or loses/).waitFor({timeout:5000})
+    await jPage.getByText('Read-only · Live execution disabled').waitFor({timeout:5000})
+    await checkFit('Start')
+    // Complete entire BTC sample walkthrough without connecting a wallet
+    await jPage.getByRole('button',{name:/Try a sample trade/}).click()
+    await jPage.getByText('Simulated position').waitFor({timeout:5000})
+    await jPage.getByText('No wallet required · Execution disabled').waitFor({timeout:5000})
+    await checkFit('Sample step 1-2')
+    await jPage.getByRole('button',{name:'−10%'}).click()
+    await jPage.getByRole('button',{name:/Step 3: Explore protection/}).click()
+    await jPage.getByText(/A prediction contract costs less than \$1/).waitFor({timeout:5000})
+    await checkFit('Sample step 3')
+    await jPage.getByRole('button',{name:/Simulated example/}).first().click()
+    await jPage.getByText('Simulated contract & depth').waitFor({timeout:5000})
+    await jPage.getByText('Indicative estimate · Not a confirmed fill').waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/I have a protection budget/}).click()
+    await jPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
+    await jPage.getByText('Requested protection').waitFor({timeout:5000})
+    await jPage.getByText('Actual attainable protection').waitFor({timeout:5000})
+    await jPage.getByText('Unprotected scenario loss').waitFor({timeout:5000})
+    await jPage.getByText('If prediction wins (remaining loss)').waitFor({timeout:5000})
+    await jPage.getByText('If prediction does not pay').waitFor({timeout:5000})
+    await checkFit('Sample step 4-5')
+    // Follow next-step CTA directly into Discover (no dead ends)
+    await jPage.getByRole('button',{name:/Explore live BTC markets/}).click()
+    await jPage.getByText('Verified direct BTC hedges').waitFor({timeout:5000})
+    await jPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
+    await checkFit('Discover')
+    // Navigate to Protection, Portfolio, and Activity tabs on mobile
+    await jPage.getByRole('button',{name:/Protection/}).click()
+    await jPage.getByText('Preview only · Execution disabled').waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Preview only · Submission disabled/}).waitFor({timeout:5000})
+    await checkFit('Protection')
+    await jPage.getByRole('button',{name:/Portfolio/}).click()
+    await jPage.getByText('Simulated exposure').first().waitFor({timeout:5000})
+    await checkFit('Portfolio')
+    await jPage.getByRole('button',{name:/Activity/}).click()
+    await jPage.getByText(/No confirmed EventShield fills/).waitFor({timeout:5000})
+    await checkFit('Activity')
+    assert(jErrors.length===0,'Beginner journey page errors: '+jErrors.join('; '))
+    await journeyCtx.close()
+    console.log('PASS [0/4]: Complete wallet-free beginner journey across all 6 tabs & 5 steps at 390px mobile (0 overflow, 0 errors)')
+
+    // =========================================================================
     // TEST 1: Desktop Wallet Standard discovery, connect, after-connect UX,
     //         account menu (Esc + disconnect), zero hydration errors
     // =========================================================================

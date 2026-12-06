@@ -95,25 +95,29 @@ export default function Page(){
  <main><div className="title"><div><h1>{tab==='Start'?'EventShield':tab==='Sample'?'Guided hedge walkthrough':tab==='Portfolio'?'Portfolio & trade':tab==='Discover'?'Event discovery':tab==='Protection'?'Protection builder':'Activity & monitoring'}</h1></div><button className="secondary" onClick={()=>R(refresh+1)}>↻ Refresh</button></div>
 
  {tab==='Start'&&<section className="entry">
-  <small>Non-custodial Solana risk workspace · Live execution disabled</small>
+  <div className="status-row">
+   <span className="status-chip live">Live Solana mainnet data</span>
+   <span className="status-chip sim">Wallet-free sample included</span>
+   <span className="status-chip warn">Read-only · Live execution disabled</span>
+  </div>
   <h2>Stay in your trade. Hedge against the event, not your conviction.</h2>
-  <p>EventShield helps perpetuals traders understand adverse price risk, discover potentially protective Jupiter prediction markets, and evaluate exact costs, conditional payouts, and limitations before deciding.</p>
+  <p>A perpetual trade gains or loses as an asset&apos;s price moves, while a prediction market pays $1 per contract if a specific price event happens. EventShield lets you test a trade, see what you could lose in a drop or spike, and size a conditional event hedge before risking funds.</p>
   <div className="steps-grid">
-   <div><small>Step 1</small><b>Choose your trade</b><span>Pick a Phoenix position or try a sample BTC, ETH, or SOL trade.</span></div>
-   <div><small>Step 2</small><b>Understand risk</b><span>See what you could lose under an adverse price move.</span></div>
-   <div><small>Step 3</small><b>Explore protection</b><span>Separate verified direct hedges from research-only markets.</span></div>
-   <div><small>Step 4</small><b>Size your hedge</b><span>Size by your protection budget or desired loss offset.</span></div>
-   <div><small>Step 5</small><b>Compare outcomes</b><span>Review payout, net offset, residual loss, and limits.</span></div>
+   <div><small>Step 1</small><b>Choose your trade</b><span>Pick a real Phoenix position or try a sample BTC, ETH, or SOL trade.</span></div>
+   <div><small>Step 2</small><b>Understand risk</b><span>See your dollar loss if the market moves against you.</span></div>
+   <div><small>Step 3</small><b>Explore protection</b><span>Compare verified direct BTC hedges against research-only markets.</span></div>
+   <div><small>Step 4</small><b>Size your hedge</b><span>Choose a spending budget or a target percentage of loss to offset.</span></div>
+   <div><small>Step 5</small><b>Compare outcomes</b><span>See requested vs. attainable protection, net payout, and limits.</span></div>
   </div>
   <div className="controls">
    <button type="button" className="primary" onClick={()=>nav('Sample')}>Try a sample trade →</button>
    <button type="button" className="secondary" onClick={()=>{W('Protect Existing Position');V('My wallet');nav('Portfolio')}}>Protect an existing trade</button>
    <button type="button" className="secondary" onClick={()=>nav('Discover')}>Explore live markets</button>
   </div>
-  <p>Try the guided sample without connecting a wallet or using funds.</p>
+  <p>Complete the full guided walkthrough without connecting a wallet or using funds.</p>
  </section>}
 
- {tab==='Sample'&&<Walkthrough finish={()=>nav('Portfolio')}/>}
+ {tab==='Sample'&&<Walkthrough finish={()=>nav('Portfolio')} explore={()=>nav('Discover')}/>}
 
  {tab==='Portfolio'&&<>
   <div className="mode">{(owner?['My wallet','Simulate','Inspect trader']:['Simulate','My wallet','Inspect trader']).map(m=><button aria-pressed={m===mode} onClick={()=>{V(m);P('')}} key={m}>{m}</button>)}</div>
@@ -241,7 +245,13 @@ export default function Page(){
  {tab==='Protection'&&<>
   <section>
    <h2>{label} · {quantity||'—'} {activeAsset} {direction}</h2>
+   <div className="status-row">
+    <span className={mode==='Simulate'?'status-chip sim':'status-chip live'}>{mode==='Simulate'?'Simulated position':'Observed on-chain position'}</span>
+    <span className="status-chip live">Live Jupiter indicative book</span>
+    <span className="status-chip warn">Preview only · Execution disabled</span>
+   </div>
    {!usable&&<p className="warning">Verified direct Jupiter prediction hedges are currently BTC-only. Switch to BTC or use the Sample tab for {activeAsset} risk simulation.</p>}
+   <p className="wallet-note">Enter either your maximum spending budget or desired loss offset percentage. EventShield caps the order at whichever limit is reached first, plus visible order-book depth and the $5 venue minimum.</p>
    <div className="controls">
     {field('Protection budget · USD',budget,B)}
     {field('Desired loss offset · %',target,G)}
@@ -258,8 +268,9 @@ export default function Page(){
    {!a?.result.suitable&&<button type="button" className="secondary" onClick={()=>nav('Discover')}>Explore other events</button>}
    {plan&&<>
     <div className="controls">
-     <div>Estimated hedge cost<strong>{usd(plan.cost)}</strong></div>
+     <div>Requested protection<strong>{target}% · up to ${budget}</strong></div>
      <div>Actual attainable offset<strong>{Number(plan.estimatedCoverageBps)/100}%</strong></div>
+     <div>Estimated hedge cost<strong>{usd(plan.cost)}</strong></div>
      <div>Net payout if win<strong>{usd(a?.netWinning)}</strong></div>
     </div>
     <p>Contracts {Number(plan.contracts)/1e6} · Gross winning payout {usd(plan.contracts)} · Modeled loss at threshold {usd(a?.loss)} · Assumed fees {usd(plan.fees)} · Unused budget {usd(String(Math.max(0,Number(decimal(budget))-Number(plan.cost)-Number(plan.fees))))} · Minimum order $5</p>
@@ -268,7 +279,7 @@ export default function Page(){
    </>}
    {a&&<details><summary>Resolution rules, depth &amp; basis risks</summary><p>{a.market.rulesPrimary}</p><p>Buy-side depth {a.levels.map(l=>usd(l.ask)+' × '+Number(l.size)/1e6).join(' · ')}</p><p>Expiry {new Date(Number(a.market.closeTime)*1000).toLocaleString()} · Observation history verified through {a.history?new Date(a.history.cutoff).toLocaleString():'unavailable'}</p><p>{a.result.quality.basis.reference} · Settlement time unavailable.</p></details>}
   </section>
-  {a?.cases.length? <section><h2>Conditional payoff</h2>{chart(a.cases)}<table><thead><tr><th>Scenario</th><th>Perp</th><th>Combined</th></tr></thead><tbody>{a.cases.map(r=><tr key={r.name}><td>{r.name}</td><td>{usd(r.perp)}</td><td>{usd(r.combined)}</td></tr>)}</tbody></table></section>:null}
+  {a?.cases.length? <section><h2>Conditional payoff (indicative)</h2>{chart(a.cases)}<div className="table-wrap"><table><thead><tr><th>Scenario</th><th>Perp</th><th>Combined</th></tr></thead><tbody>{a.cases.map(r=><tr key={r.name}><td>{r.name}</td><td>{usd(r.perp)}</td><td>{usd(r.combined)}</td></tr>)}</tbody></table></div></section>:null}
   <section id="strategy-review">
    <h2>Execution review</h2>
    <select aria-label="Execution workflow" value={workflow} onChange={e=>W(e.target.value)}><option>Protect Existing Position</option><option>Open Protected Position</option></select>

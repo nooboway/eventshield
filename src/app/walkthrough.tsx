@@ -26,12 +26,12 @@ function numberField(label:string,v:string,set:(s:string)=>void){
  return <label>{label}<input type="number" min="0" step="any" value={v} onChange={e=>set(e.target.value)}/></label>
 }
 
-export function Walkthrough({finish,seed,review}:{finish:()=>void;seed?:Seed;review?:Review}){
+export function Walkthrough({finish,explore,seed,review}:{finish:()=>void;explore?:()=>void;seed?:Seed;review?:Review}){
  const [reset,R]=useState(0)
- return <Explorer key={reset} reset={()=>R(reset+1)} finish={finish} seed={seed} review={review}/>
+ return <Explorer key={reset} reset={()=>R(reset+1)} finish={finish} explore={explore} seed={seed} review={review}/>
 }
 
-function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;seed?:Seed;review?:Review}){
+function Explorer({reset,finish,explore,seed,review}:{reset:()=>void;finish:()=>void;explore?:()=>void;seed?:Seed;review?:Review}){
  const [clock,tick]=useState(0)
  useEffect(()=>{const timer=setInterval(()=>tick(n=>n+1),15000);return()=>clearInterval(timer)},[])
  const [asset,setAsset]=useState<SupportedAsset>(seed?.asset??'BTC')
@@ -105,7 +105,14 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
 
  return <section className="guide explorer">
   <small>Wallet-free guided analysis · {stageLabel}</small>
+  <div className="status-row">
+   <span className={seed?.observed?'status-chip live':'status-chip sim'}>{seed?.observed?'Observed wallet position':'Simulated position'}</span>
+   <span className={ref.data&&!manual?'status-chip live':'status-chip sim'}>{manual?'Custom reference price':ref.data?'Live Phoenix '+asset+' price':'Simulated fallback price'}</span>
+   <span className="status-chip warn">No wallet required · Execution disabled</span>
+  </div>
   <h2>{stageNumber===1?'Define the trade you want to protect':stageNumber===3?'Choose an event that could offset your loss':'Customize protection & compare outcomes'}</h2>
+  {stageNumber===1&&<p className="wallet-note">A perpetual trade gains or loses dollar-for-dollar as {asset} moves. Below, pick a sample size and see how much you could lose if the price moves against you.</p>}
+  {stageNumber===3&&<p className="wallet-note">A prediction contract costs less than $1 upfront and pays $1 if its price threshold is reached before expiry. Compare live verified BTC contracts against simulated practice examples below.</p>}
   <div className="trade-banner">
    <div><small>Your {asset} {direction}</small><b>{portfolio?money(portfolio.notional):'—'} exposure</b><span>{qty} {asset} · Entry {money(p?.entry??null)} · Reference {money(r)}</span></div>
    <div><small>If {asset} {down?'falls':'rises'} to {money(ap)}</small><b>{loss&&loss>0n?money(loss)+' modeled loss':adverseHint}</b></div>
@@ -153,8 +160,12 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
   {step>0&&market&&<>
    <button type="button" className="secondary" onClick={()=>I('')}>← Change market</button>
    <h3>{market.title}</h3>
+   <div className="status-row">
+    <span className={fixture?'status-chip sim':'status-chip live'}>{fixture?'Simulated contract & depth':'Live Jupiter listing · Indicative book'}</span>
+    <span className="status-chip warn">Indicative estimate · Not a confirmed fill</span>
+   </div>
    <p><strong>{side??'No protective side'} · {levels[0]?money(levels[0].ask)+' per contract':'Price unavailable'}</strong></p>
-   <p>{fixture?'Simulated market and assumed depth':'Live Jupiter listing · indicative depth'} · {rule?.kind} · Ends {new Date(Number(market.closeTime)*1000).toUTCString()}</p>
+   <p>{fixture?'Simulated practice example (no real order book)':'Live Jupiter listing · indicative depth'} · {rule?.kind} · Ends {new Date(Number(market.closeTime)*1000).toUTCString()}</p>
    <details><summary>Resolution rules &amp; order-book depth</summary><p>{'displayRules' in market?market.displayRules:market.rulesPrimary}</p>{levels.map((l,i)=><p key={i}>{money(l.ask)} × {Number(l.size)/1e6} contracts</p>)}</details>
 
    <div className="sizing-modes" role="radiogroup" aria-label="How would you like to size your protection?">
@@ -209,7 +220,8 @@ function Explorer({reset,finish,seed,review}:{reset:()=>void;finish:()=>void;see
    </>:<p role="status">{observed.error||(evidence?.result.quality.reasons.join(' · '))||(!fixture&&!evidence?'Fetching market evidence…':!fresh?'Book is stale. Waiting for refreshed evidence.':'')||'Check adverse scenario, budget, target, contract direction and current book eligibility.'}</p>}
 
    {review&&!fixture&&cfg.verifiedHedges&&result?.suitable&&qty===seed?.qty&&direction===seed?.side&&<><p>Unsigned review refreshes the venue reference and sizes against the contract threshold.</p><button type="button" className="primary" onClick={()=>review(marketId,budget,mode==='Budget'?'100':target)}>Review with current venue terms</button></>}
-   <button type="button" className="secondary" onClick={finish}>Return to workspace</button>
+   {explore&&<button type="button" className="primary" onClick={explore}>Explore live BTC markets →</button>}
+   <button type="button" className="secondary" onClick={finish}>Open Portfolio workspace</button>
   </>}
   <button type="button" className="secondary" onClick={reset}>Reset example</button>
  </section>
