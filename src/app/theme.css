@@ -89,3 +89,5 @@
  .chart-hedged{color:#098465}
  main{padding-bottom:max(32px,env(safe-area-inset-bottom))}
 }
+
+.holding-row code,.wallet-note code{overflow-wrap:anywhere}.holding-row>div{min-width:0}

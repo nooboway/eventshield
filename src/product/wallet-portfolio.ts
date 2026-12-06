@@ -6,16 +6,15 @@ export const TOKEN_2022_PROGRAM=new PublicKey('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnB
 export interface TokenMetadata {
   symbol:string
   name:string
-  priceKey?:'SOL'|'BTC'|'ETH'|'USD'
 }
 
 export const KNOWN_MINTS:Record<string,TokenMetadata>={
-  'So11111111111111111111111111111111111111112':{symbol:'SOL',name:'Wrapped SOL',priceKey:'SOL'},
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v':{symbol:'USDC',name:'USD Coin',priceKey:'USD'},
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB':{symbol:'USDT',name:'Tether USD',priceKey:'USD'},
-  'JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD':{symbol:'JupUSD',name:'Jupiter USD',priceKey:'USD'},
-  '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh':{symbol:'wBTC',name:'Wrapped BTC (Portal)',priceKey:'BTC'},
-  '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs':{symbol:'wETH',name:'Wrapped ETH (Portal)',priceKey:'ETH'},
+  'So11111111111111111111111111111111111111112':{symbol:'SOL',name:'Wrapped SOL'},
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v':{symbol:'USDC',name:'USD Coin'},
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB':{symbol:'USDT',name:'Tether USD'},
+  'JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD':{symbol:'JupUSD',name:'Jupiter USD'},
+  '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh':{symbol:'wBTC',name:'Wrapped BTC (Portal)'},
+  '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs':{symbol:'wETH',name:'Wrapped ETH (Portal)'},
   'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN':{symbol:'JUP',name:'Jupiter'},
   'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn':{symbol:'JitoSOL',name:'Jito Staked SOL'},
   'mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So':{symbol:'mSOL',name:'Marinade Staked SOL'},
@@ -72,12 +71,12 @@ export function buildWalletPortfolio(params:{
   refreshedAt:number
   solLamports:bigint
   tokenAccounts:RawTokenAccountInput[]
-  pricesMicro:Partial<Record<'SOL'|'BTC'|'ETH',bigint>>
+  pricesMicro:Readonly<Record<string,bigint>>
 }):WalletPortfolioSnapshot{
   const {address,slot,refreshedAt,solLamports,tokenAccounts,pricesMicro}=params
   const holdings:WalletHolding[]=[]
 
-  const solPrice=pricesMicro.SOL??null
+  const solPrice=pricesMicro['So11111111111111111111111111111111111111112']??null
   const solUsd=solPrice!==null?(solLamports*solPrice)/1_000_000_000n:null
   if(solLamports>0n){
     holdings.push({
@@ -87,7 +86,7 @@ export function buildWalletPortfolio(params:{
       program:'native',
       decimals:9,
       rawAmount:solLamports.toString(),
-      uiAmount:formatUnits(solLamports,9,4),
+      uiAmount:formatUnits(solLamports,9,9),
       priceStatus:solUsd!==null?'priced':'unpriced',
       unitPriceMicro:solPrice!==null?solPrice.toString():null,
       usdValueMicro:solUsd!==null?solUsd.toString():null,
@@ -101,6 +100,7 @@ export function buildWalletPortfolio(params:{
     if(acc.rawAmount<=0n)continue
     const existing=byMint.get(acc.mint)
     if(existing){
+      if(existing.decimals!==acc.decimals||existing.program!==acc.program)throw Error('Inconsistent mint metadata')
       existing.raw+=acc.rawAmount
       existing.count+=1
     }else{
@@ -114,9 +114,8 @@ export function buildWalletPortfolio(params:{
     const meta=KNOWN_MINTS[mint]
     const symbol=meta?.symbol??(mint.slice(0,4)+'…'+mint.slice(-4))
     const name=meta?.name??'Unknown SPL Token'
-    let unitPrice:bigint|null=null
-    if(meta?.priceKey==='USD')unitPrice=1_000_000n
-    else if(meta?.priceKey)unitPrice=pricesMicro[meta.priceKey]??null
+    const quote=pricesMicro[mint]
+    const unitPrice=meta&&quote>0n?quote:null
     const scale=10n**BigInt(agg.decimals)
     const usdVal=unitPrice!==null?(agg.raw*unitPrice)/scale:null
     holdings.push({
@@ -126,7 +125,7 @@ export function buildWalletPortfolio(params:{
       program:agg.program,
       decimals:agg.decimals,
       rawAmount:agg.raw.toString(),
-      uiAmount:formatUnits(agg.raw,agg.decimals,agg.decimals<=2?2:4),
+      uiAmount:formatUnits(agg.raw,agg.decimals,agg.decimals),
       priceStatus:usdVal!==null?'priced':'unpriced',
       unitPriceMicro:unitPrice!==null?unitPrice.toString():null,
       usdValueMicro:usdVal!==null?usdVal.toString():null,
@@ -179,7 +178,7 @@ function extractParsedAccounts(
     const mint=info?.mint
     const amount=info?.tokenAmount?.amount
     const decimals=info?.tokenAmount?.decimals
-    if(typeof mint!=='string'||typeof amount!=='string'||!/^\d+$/.test(amount)||typeof decimals!=='number')continue
+    if(typeof mint!=='string'||typeof amount!=='string'||!/^\d+$/.test(amount)||typeof decimals!=='number'||!Number.isInteger(decimals)||decimals<0||decimals>255)throw Error('Incomplete token account data')
     const rawAmount=BigInt(amount)
     if(rawAmount>0n)out.push({mint,rawAmount,decimals,program})
   }
@@ -188,20 +187,35 @@ function extractParsedAccounts(
 
 export async function readWalletPortfolio(
   conn:Connection,
-  ownerAddress:string,
-  pricesMicro:Partial<Record<'SOL'|'BTC'|'ETH',bigint>>
+  ownerAddress:string
 ):Promise<WalletPortfolioSnapshot>{
   const ownerKey=new PublicKey(ownerAddress)
   const [slot,lamports,splRes,t22Res]=await Promise.all([
     conn.getSlot('confirmed'),
     conn.getBalance(ownerKey,'confirmed'),
     conn.getParsedTokenAccountsByOwner(ownerKey,{programId:SPL_TOKEN_PROGRAM},'confirmed'),
-    conn.getParsedTokenAccountsByOwner(ownerKey,{programId:TOKEN_2022_PROGRAM},'confirmed').catch(()=>({value:[]})),
+    conn.getParsedTokenAccountsByOwner(ownerKey,{programId:TOKEN_2022_PROGRAM},'confirmed'),
   ])
   const tokenAccounts=[
     ...extractParsedAccounts(splRes.value,'spl-token'),
     ...extractParsedAccounts(t22Res.value,'token-2022'),
   ]
+  // Only verified mint identities can enter the priced subtotal. A missing market
+  // quote (including for a stablecoin) leaves the balance visible and unpriced.
+  const ids=[...new Set(['So11111111111111111111111111111111111111112',...tokenAccounts.map(t=>t.mint).filter(m=>Object.hasOwn(KNOWN_MINTS,m))])]
+  const pricesMicro:Record<string,bigint>={}
+  if(process.env.HELIUS_RPC_URL){
+    try{
+      const response=await fetch(process.env.HELIUS_RPC_URL,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAssetBatch',params:{ids,displayOptions:{showFungible:true}}})})
+      const body=await response.json()
+      if(response.ok&&Array.isArray(body.result))for(const asset of body.result){
+        const quote=asset?.token_info?.price_info
+        if(!ids.includes(asset?.id)||!['USD','USDC'].includes(quote?.currency))continue
+        const micro=Math.round(quote.price_per_token*1e6)
+        if(Number.isSafeInteger(micro)&&micro>0)pricesMicro[asset.id]=BigInt(micro)
+      }
+    }catch{/* Enrichment is optional. Keep the observed balances. */}
+  }
   return buildWalletPortfolio({
     address:ownerKey.toBase58(),
     slot,

@@ -8,7 +8,7 @@ it('handles empty wallets cleanly with zero balances and zero holdings',()=>{
     refreshedAt:1796500000000,
     solLamports:0n,
     tokenAccounts:[],
-    pricesMicro:{SOL:70_000000n},
+    pricesMicro:{'So11111111111111111111111111111111111111112':70_000000n,'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v':1_000000n},
   })
   expect(snap.holdings).toEqual([])
   expect(snap.totalPricedUsdMicro).toBe('0')
@@ -33,7 +33,7 @@ it('aggregates multiple SPL/Token-2022 accounts per mint, prices known assets, a
       // Unpriced Token-2022 token
       {mint:'UnknownMint11111111111111111111111111111111',rawAmount:250_000_000n,decimals:6,program:'token-2022'},
     ],
-    pricesMicro:{SOL:70_000000n},
+    pricesMicro:{'So11111111111111111111111111111111111111112':70_000000n,'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v':1_000000n},
   })
 
   expect(snap.usdcUi).toBe('10.11')
@@ -49,4 +49,17 @@ it('aggregates multiple SPL/Token-2022 accounts per mint, prices known assets, a
   expect(snap.holdings[2].program).toBe('token-2022')
   // Total priced USD = $10.111997 + ~$9.038577 = ~$19.150574
   expect(BigInt(snap.totalPricedUsdMicro)).toBe(10111997n+(129_122_533n*70_000000n)/1_000_000_000n)
+})
+
+it('values only verified mints and uses an observed USDT price even below peg',()=>{
+ const mint='Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+ const params={address:'fixture',slot:1,refreshedAt:1,solLamports:0n,tokenAccounts:[
+  {mint,rawAmount:30506000n,decimals:6,program:'spl-token' as const},
+  {mint:'lookalike',rawAmount:1000000000000000001n,decimals:9,program:'token-2022' as const}
+ ]}
+ const snapshot=buildWalletPortfolio({...params,pricesMicro:{[mint]:999000n,lookalike:1000000n}})
+ expect(snapshot.totalPricedUsdMicro).toBe('30475494')
+ expect(snapshot.holdings.map(h=>h.uiAmount)).toEqual(['30.506','1000000000.000000001'])
+ expect(snapshot.unpricedCount).toBe(1)
+ expect(buildWalletPortfolio({...params,pricesMicro:{}}).pricedCount).toBe(0)
 })

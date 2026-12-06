@@ -23,16 +23,7 @@ export async function GET(req:Request){
  else if(view==='positions')data=await jupiter.positions(new PublicKey(q.get('owner')||'').toBase58())
  else if(view==='balances'||view==='wallet-portfolio'){
   const ownerAddr=new PublicKey(q.get('owner')||'').toBase58()
-  const [solRef,btcRef,ethRef]=await Promise.all([
-   simulationReference('SOL').catch(()=>null),
-   simulationReference('BTC').catch(()=>null),
-   simulationReference('ETH').catch(()=>null),
-  ])
-  const pricesMicro:{SOL?:bigint;BTC?:bigint;ETH?:bigint}={}
-  if(solRef)pricesMicro.SOL=decimal(solRef.price)
-  if(btcRef)pricesMicro.BTC=decimal(btcRef.price)
-  if(ethRef)pricesMicro.ETH=decimal(ethRef.price)
-  data=await readRpc(conn=>readWalletPortfolio(conn,ownerAddr,pricesMicro))
+  data=await readRpc(conn=>readWalletPortfolio(conn,ownerAddr))
  }
  else if(view==='trader'){
   const ph=phoenix(),owner=new PublicKey(q.get('owner')||'').toBase58()

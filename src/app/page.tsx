@@ -129,7 +129,7 @@ export default function Page(){
    <p className="wallet-note">Connected account: <code>{owner}</code>{balances.data?' · Refreshed '+new Date(balances.data.refreshedAt).toLocaleTimeString()+' (slot '+balances.data.slot+')':''}. Wallet tokens are shown separately from Phoenix collateral and Jupiter prediction positions.</p>
    {balances.error?<p role="alert">{balances.error}</p>:!balances.data?<p>Loading wallet balances…</p>:<>
     <div className="wallet-balances">
-     <div><span>Estimated priced value</span><b>{usd(balances.data.totalPricedUsdMicro)}</b></div>
+     <div><span>Estimated priced value</span><b>{balances.data.unpricedCount&&!balances.data.pricedCount?'Unavailable':usd(balances.data.totalPricedUsdMicro)}</b></div>
      <div><span>SOL</span><b>{balances.data.solUi} SOL</b></div>
      <div><span>USDC</span><b>${balances.data.usdcUi}</b></div>
      <div><span>Prediction positions</span><b>{positions.data?String(positions.data.data.length):positions.error?'Unavailable':'Loading…'}</b></div>
@@ -142,7 +142,7 @@ export default function Page(){
       <div className="holdings-list">
        {balances.data.holdings.map(h=>(
         <div key={h.mint} className="holding-row">
-         <div><strong>{h.symbol}</strong> <small>{h.name}{h.program==='token-2022'?' · Token-2022':''}{h.accountCount>1?' · '+h.accountCount+' accounts':''}</small></div>
+         <div><strong>{h.symbol}</strong> <small>{h.name}{h.mint!=='native:SOL'&&<details><summary>Mint address</summary><code>{h.mint}</code></details>}{h.program==='token-2022'?' · Token-2022':''}{h.accountCount>1?' · '+h.accountCount+' accounts':''}</small></div>
          <div className="holding-val"><b>{h.uiAmount} {h.symbol}</b> <small>{h.priceStatus==='priced'?usd(h.usdValueMicro):'Price unavailable'}</small></div>
         </div>
        ))}
@@ -210,10 +210,10 @@ export default function Page(){
   </section>}
 
   {hasWalletPosition&&<button type="button" className="primary" onClick={()=>nav('Protection')}>Find protection for this position →</button>}
-  <div className="pair">
+  {(mode==='Simulate'||hasWalletPosition)&&<div className="pair">
    <section><h2>Event exposure</h2><p>{current?.title??markets.error??'Discover matching price thresholds'} · {direction==='long'?'Downside':'Upside'}</p><Button onClick={()=>nav('Discover')}>Explore events →</Button></section>
    <section><h2>Protection sizing</h2><p>{days} day horizon · ${budget} hypothetical budget</p><Button variant="outline" onClick={()=>nav(usable?'Protection':'Sample')}>{usable?'Build protection →':'Open guided sample →'}</Button></section>
-  </div>
+  </div>}
   {(mode==='Simulate'||hasWalletPosition)&&<section><h2>{a?.cases.length?'Scenario comparison':'Historical scenario example'}</h2><p>{a?.cases.length?label:'Day 2 evidence · simulated 0.001 BTC long · $55K touch'}</p>{chart(a?.cases.length?a.cases:sample)}</section>}
  </>}
 

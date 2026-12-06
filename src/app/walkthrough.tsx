@@ -112,7 +112,7 @@ function Explorer({reset,finish,explore,seed,review}:{reset:()=>void;finish:()=>
   </div>
   <h2>{stageNumber===1?'Define the trade you want to protect':stageNumber===3?'Choose an event that could offset your loss':'Customize protection & compare outcomes'}</h2>
   {stageNumber===1&&<p className="wallet-note">A perpetual trade gains or loses dollar-for-dollar as {asset} moves. Below, pick a sample size and see how much you could lose if the price moves against you.</p>}
-  {stageNumber===3&&<p className="wallet-note">A prediction contract costs less than $1 upfront and pays $1 if its price threshold is reached before expiry. Compare live verified BTC contracts against simulated practice examples below.</p>}
+  {stageNumber===3&&<p className="wallet-note">A prediction contract costs less than $1 upfront and pays $1 per winning contract if its stated rule is met. Some rules use a price touch; others use only the closing price. Compare live verified BTC contracts against simulated practice examples below.</p>}
   <div className="trade-banner">
    <div><small>Your {asset} {direction}</small><b>{portfolio?money(portfolio.notional):'—'} exposure</b><span>{qty} {asset} · Entry {money(p?.entry??null)} · Reference {money(r)}</span></div>
    <div><small>If {asset} {down?'falls':'rises'} to {money(ap)}</small><b>{loss&&loss>0n?money(loss)+' modeled loss':adverseHint}</b></div>

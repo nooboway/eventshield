@@ -25,7 +25,7 @@ async function mockWorkspace(page,solUi='0.1291',usdcUi='10.11'){
       {marketId:'POLY-MACRO-1',title:'Fed cuts rates by 25 bps',status:'open',tradable:true,closeTime:String(Math.floor(Date.now()/1000)+86400*30),rulesPrimary:'Resolves to YES if the FOMC cuts the federal funds target range by 25 bps.'},
     ])})
     if(view==='balances')return route.fulfill({contentType:'application/json',body:JSON.stringify({
-      address:'fixture',slot:478000001,refreshedAt:Date.now(),
+      address:u.searchParams.get('owner'),slot:478000001,refreshedAt:Date.now(),
       totalPricedUsdMicro:'19150000',pricedCount:2,unpricedCount:1,
       solLamports:'129122533',solUi,usdcMicro:'10111997',usdcUi,
       holdings:[
@@ -66,13 +66,15 @@ async function run(){
     // =========================================================================
     // TEST 0: Complete Wallet-Free Beginner Journey (390px Mobile, All Tabs)
     // =========================================================================
-    const journeyCtx=await browser.newContext({viewport:{width:390,height:844},userAgent:MOBILE_UA,isMobile:true,hasTouch:true})
+    for(const width of [390,1280]){
+    const journeyCtx=await browser.newContext({viewport:{width,height:844},userAgent:MOBILE_UA,isMobile:width===390,hasTouch:width===390})
     const jPage=await journeyCtx.newPage()
     const jErrors=[]
     jPage.on('pageerror',e=>jErrors.push(e.message))
     await mockWorkspace(jPage)
     const checkFit=async(label)=>{
       const ov=await jPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
+      if(process.env.SCREENSHOT_DIR)await jPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-'+label.replace(/[^a-z0-9-]/gi,'-')+'.png'})
       assert(ov<=4,'Mobile horizontal overflow on '+label+': '+ov+'px')
     }
     await jPage.goto(BASE_URL,{waitUntil:'networkidle'})
@@ -117,6 +119,7 @@ async function run(){
     await checkFit('Activity')
     assert(jErrors.length===0,'Beginner journey page errors: '+jErrors.join('; '))
     await journeyCtx.close()
+    }
     console.log('PASS [0/4]: Complete wallet-free beginner journey across all 6 tabs & 5 steps at 390px mobile (0 overflow, 0 errors)')
 
     // =========================================================================
@@ -165,6 +168,9 @@ async function run(){
     await desktopPage.getByText('$10.11').first().waitFor({timeout:5000})
     await desktopPage.getByText('Price unavailable').waitFor({timeout:5000})
     await desktopPage.getByRole('button',{name:/Try a sample trade/}).waitFor({timeout:5000})
+    if(process.env.SCREENSHOT_DIR)for(const width of [390,1280]){
+      await desktopPage.setViewportSize({width,height:900});await desktopPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-populated.png',fullPage:true})
+    }
     // Verify Discover shows both Verified direct hedges and Research-only markets
     await desktopPage.getByRole('button',{name:/Discover/}).click()
     await desktopPage.getByText('Verified direct BTC hedges').waitFor({timeout:5000})
