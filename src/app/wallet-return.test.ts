@@ -6,7 +6,7 @@ import nacl from 'tweetnacl'
 import type {ClientApproval} from '../product/signing'
 import {recoveryStore} from '../product/receipts'
 import {encodeWireBase64,finalizeCrossAppSigning,initiateCrossAppSigning} from './wallet-execution'
-import {WalletReturnError,clearMobileSession,connectUrl,consumeReturn,consumeSignReturn,hasPendingConnect,hasPendingSign,loadMobileSession,signTransactionUrl,type MobileSession} from './wallet-return'
+import {WalletReturnError,clearMobileSession,commitPreparedConnect,connectUrl,consumeReturn,consumeSignReturn,createPreparedConnect,getPendingConnect,hasPendingConnect,hasPendingSign,loadMobileSession,registerPreparedConnect,signTransactionUrl,type MobileSession} from './wallet-return'
 
 function memoryStorage(){
   const map=new Map<string,string>()
@@ -320,4 +320,38 @@ it('classifies sign callbacks arriving in a different browser context gracefully
   // Browser A's pending sign state remains detectable
   vi.stubGlobal('localStorage',safari.storage)
   expect(hasPendingSign()).toBe(true)
+})
+
+it.each([
+  ['Phantom','https://phantom.com/ul/v1/connect'],
+  ['Solflare','https://solflare.com/ul/v1/connect'],
+] as const)('constructs valid %s universal link and commits pending state synchronously on click',async(name,expectedBase)=>{
+  const {storage}=memoryStorage()
+  vi.stubGlobal('localStorage',storage)
+  vi.stubGlobal('location',new URL('https://eventshield-step1.vercel.app/#portfolio'))
+
+  const prepared=createPreparedConnect(name)
+  // Creating links for modal render must not prematurely write pending state
+  expect(getPendingConnect()).toBeNull()
+
+  const u=new URL(prepared.url)
+  expect(u.origin+u.pathname).toBe(expectedBase)
+  expect(u.searchParams.get('app_url')).toBe('https://eventshield-step1.vercel.app')
+  expect(u.searchParams.get('cluster')).toBe('mainnet-beta')
+  expect(bs58.decode(u.searchParams.get('dapp_encryption_public_key')!).length).toBe(32)
+  const redirect=new URL(u.searchParams.get('redirect_link')!)
+  expect(redirect.origin+redirect.pathname).toBe('https://eventshield-step1.vercel.app/wallet-callback')
+  expect(redirect.searchParams.get('wallet_return')).toBe(prepared.pending.state)
+  expect(redirect.searchParams.get('wallet')).toBe(name)
+
+  // Background relay pre-registration preserves exact URL and marks registered=true
+  const fetcher=vi.fn(async()=>new Response(JSON.stringify({registered:true}),{status:200})) as unknown as typeof fetch
+  const registered=await registerPreparedConnect(prepared,fetcher)
+  expect(registered.registered).toBe(true)
+  expect(registered.url).toBe(prepared.url)
+
+  // Synchronous click commit writes pending state immediately without awaiting network
+  const committed=commitPreparedConnect(registered)
+  expect(committed.relayed).toBe(true)
+  expect(getPendingConnect()?.state).toBe(prepared.pending.state)
 })
