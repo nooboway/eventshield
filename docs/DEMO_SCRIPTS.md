@@ -38,7 +38,7 @@
    - `src/risk/engine.ts`, `src/risk/resolution.ts`, `src/risk/protection.ts`: all exposure, orderbook walking, fee, and payout math in `BigInt` micro-USD (zero floating-point rounding drift).
    - `src/product/history.ts`: verifies contiguous Binance `BTCUSDT` daily + 1-minute candles over each touch contract's exact Eastern Time observation window, rejecting already-triggered markets fail-closed.
 3. **1:45 – 2:45 | Complete Read-Only Wallet Portfolio & Multi-Asset Boundaries**
-   - `src/product/wallet-portfolio.ts`: queries native SOL + SPL Token + Token-2022 via `getParsedTokenAccountsByOwner`, aggregates multi-account mints in `BigInt`, prices known assets from live Phoenix midpoints/stablecoins, and marks unknown tokens `unpriced`.
+   - `src/product/wallet-portfolio.ts`: queries native SOL + SPL Token + Token-2022 via `getParsedTokenAccountsByOwner`, aggregates multi-account mints in `BigInt`, exposes authentic expandable mint addresses, prices verified known mints via Helius `getAssetBatch` (never hardcoding stablecoin prices), and marks tokens without verified market quotes as `unpriced`.
    - Safe multi-asset design: live Phoenix pricing for BTC/ETH/SOL, with BTC-only historical verification strictly isolated so ETH/SOL never reuse BTC rules.
 4. **2:45 – 3:55 | Non-Custodial Transaction Inspection & Security Invariants**
    - `src/transactions/routed-buy.ts` & `src/transactions/market-key.ts`: same-slot simulation, Manifest swap vault verification, canonical order ATA custody verification, independent finalized on-chain witness verification of Jupiter `marketIdHash`, and Ed25519 verification of pre-existing Jupiter managed signatures (`src/transactions/signatures.ts`).
