@@ -38,9 +38,10 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
     notice,
     clearNotice,
     setNotice,
+    preparedConnects,
     openPicker,
     closePicker,
-    connectMobile,
+    commitMobileConnect,
     selectAndConnect,
     disconnect,
     cancelConnect,
@@ -124,9 +125,9 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
     selectAndConnect(name)
   }
 
-  function handleMobileSelect(name:WalletName){
+  function handleMobileAnchorClick(name:WalletName){
     setPickerRequested(false)
-    void connectMobile(name)
+    commitMobileConnect(name)
   }
 
   async function handleDisconnect(){
@@ -233,18 +234,18 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
                 </button>
               ))}
 
-              {mounted&&missingPrimary.map(w=>isMobile?(
-                <button
+              {mounted&&missingPrimary.map(w=>isMobile&&preparedConnects[w.name]?(
+                <a
                   key={w.name}
-                  type="button"
                   className="wallet-option"
-                  onClick={()=>handleMobileSelect(w.name)}
+                  href={preparedConnects[w.name]!.url}
+                  onClick={()=>handleMobileAnchorClick(w.name)}
                 >
                   <img alt="" src={w.icon} width="28" height="28"/>
                   <span>{w.name}</span>
                   <small>Open app</small>
-                </button>
-              ):(
+                </a>
+              ):!isMobile?(
                 <a
                   key={w.name}
                   className="wallet-option"
@@ -256,7 +257,7 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
                   <span>{w.name}</span>
                   <small>Install ↗</small>
                 </a>
-              ))}
+              ):null)}
             </div>
 
             {mounted&&isMobile&&typeof location!=='undefined'&&(

@@ -73,6 +73,13 @@ export interface EncryptedCallbackParams {
   errorMessage?:string
 }
 
+export interface PreparedMobileConnect {
+  name:WalletName
+  url:string
+  pending:PendingConnect
+  registered:boolean
+}
+
 function isWalletName(value:unknown):value is WalletName{
   return value==='Phantom'||value==='Solflare'
 }
@@ -187,7 +194,7 @@ export function saveMobileSession(session:MobileSession){
   localStorage.setItem(mobileSessionKey,JSON.stringify(session))
 }
 
-function buildConnectRequest(name:WalletName,redirectPath:string,relayed:boolean){
+function createConnectArtifacts(name:WalletName,redirectPath:string,relayed:boolean){
   const pair=nacl.box.keyPair()
   const state=bs58.encode(nacl.randomBytes(32))
   const claimToken=bs58.encode(nacl.randomBytes(32))
@@ -207,7 +214,6 @@ function buildConnectRequest(name:WalletName,redirectPath:string,relayed:boolean
     hash:location.hash,
     origin:location.origin,
   }
-  localStorage.setItem(pendingConnectKey,JSON.stringify(pending))
   const url=new URL(name==='Phantom'?'https://phantom.com/ul/v1/connect':'https://solflare.com/ul/v1/connect')
   url.search=new URLSearchParams({
     app_url:location.origin,
@@ -216,6 +222,89 @@ function buildConnectRequest(name:WalletName,redirectPath:string,relayed:boolean
     dapp_encryption_public_key:pending.publicKey,
   }).toString()
   return {url:url.href,pending}
+}
+
+function buildConnectRequest(name:WalletName,redirectPath:string,relayed:boolean){
+  const artifacts=createConnectArtifacts(name,redirectPath,relayed)
+  localStorage.setItem(pendingConnectKey,JSON.stringify(artifacts.pending))
+  return artifacts
+}
+
+export function createPreparedConnect(name:WalletName):PreparedMobileConnect{
+  const {url,pending}=createConnectArtifacts(name,'/wallet-callback',false)
+  return {name,url,pending,registered:false}
+}
+
+export async function registerPreparedConnect(
+  prepared:PreparedMobileConnect,
+  fetcher:typeof fetch=fetch
+):Promise<PreparedMobileConnect>{
+  try{
+    const claimHash=await sha256HexBrowser(prepared.pending.claimToken)
+    const res=await fetcher('/api/wallet-relay',{
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({
+        action:'register',
+        requestId:prepared.pending.state,
+        claimHash,
+        kind:'connect',
+        wallet:prepared.name,
+      }),
+      cache:'no-store',
+    })
+    if(res.ok){
+      const updated:PreparedMobileConnect={
+        ...prepared,
+        registered:true,
+        pending:{...prepared.pending,relayed:true},
+      }
+      // If user already tapped before registration resolved, upgrade stored pending entry to relayed=true
+      const stored=getPendingConnect()
+      if(stored&&stored.state===prepared.pending.state){
+        localStorage.setItem(pendingConnectKey,JSON.stringify(updated.pending))
+      }
+      return updated
+    }
+  }catch{
+    // Relay unavailable; same-browser callback on /wallet-callback still works.
+  }
+  return prepared
+}
+
+export function commitPreparedConnect(prepared:PreparedMobileConnect):PendingConnect{
+  const pending:PendingConnect={
+    ...prepared.pending,
+    until:Date.now()+PENDING_TTL_MS,
+    hash:location.hash,
+  }
+  localStorage.setItem(pendingConnectKey,JSON.stringify(pending))
+  if(!prepared.registered){
+    // Non-blocking fallback registration if user tapped before modal pre-registration finished
+    void sha256HexBrowser(pending.claimToken).then(claimHash=>
+      fetch('/api/wallet-relay',{
+        method:'POST',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({
+          action:'register',
+          requestId:pending.state,
+          claimHash,
+          kind:'connect',
+          wallet:prepared.name,
+        }),
+        cache:'no-store',
+        keepalive:true,
+      }).then(res=>{
+        if(res.ok){
+          const current=getPendingConnect()
+          if(current&&current.state===pending.state){
+            localStorage.setItem(pendingConnectKey,JSON.stringify({...current,relayed:true}))
+          }
+        }
+      })
+    ).catch(()=>{})
+  }
+  return pending
 }
 
 export function connectUrl(name:WalletName){

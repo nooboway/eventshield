@@ -20,12 +20,15 @@ import {
   cancelSignReturn,
   claimRelayedConnect,
   clearMobileSession,
+  commitPreparedConnect,
   consumeReturn,
+  createPreparedConnect,
   getPendingConnect,
   getPendingSign,
   loadMobileSession,
-  prepareConnectRedirect,
+  registerPreparedConnect,
   type MobileSession,
+  type PreparedMobileConnect,
 } from './wallet-return'
 
 export interface EventShieldWalletContextValue {
@@ -47,9 +50,10 @@ export interface EventShieldWalletContextValue {
   executionWallet:StandardWallet|null
   mobileSession:MobileSession|null
   pendingSignActive:boolean
+  preparedConnects:Partial<Record<WalletName,PreparedMobileConnect>>
   openPicker:()=>void
   closePicker:()=>void
-  connectMobile:(name:WalletName)=>Promise<void>
+  commitMobileConnect:(name:WalletName)=>void
   selectAndConnect:(adapterName:Adapter['name'])=>void
   disconnect:()=>Promise<void>
   cancelConnect:()=>void
@@ -103,6 +107,8 @@ function EventShieldWalletBridge({
   const [mobileSession,setMobileSession]=useState<MobileSession|null>(null)
   const [notice,setNotice]=useState('')
   const [pendingSignActive,setPendingSignActive]=useState(false)
+  const [preparedConnects,setPreparedConnects]=useState<Partial<Record<WalletName,PreparedMobileConnect>>>({})
+  const preparedRef=useRef<Partial<Record<WalletName,PreparedMobileConnect>>>({})
 
   const timerRef=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   const generationRef=useRef(0)
@@ -345,10 +351,30 @@ function EventShieldWalletBridge({
     return ''
   },[transport,capability])
 
+  const prepareMobileLinks=useCallback(()=>{
+    if(typeof location==='undefined')return
+    const next:Partial<Record<WalletName,PreparedMobileConnect>>={
+      Phantom:createPreparedConnect('Phantom'),
+      Solflare:createPreparedConnect('Solflare'),
+    }
+    preparedRef.current=next
+    setPreparedConnects(next)
+    for(const name of ['Phantom','Solflare'] as const){
+      const entry=next[name]!
+      void registerPreparedConnect(entry).then(updated=>{
+        if(preparedRef.current[name]?.pending.state===updated.pending.state){
+          preparedRef.current={...preparedRef.current,[name]:updated}
+          setPreparedConnects(prev=>prev[name]?.pending.state===updated.pending.state?{...prev,[name]:updated}:prev)
+        }
+      })
+    }
+  },[])
+
   const openPicker=useCallback(()=>{
     setNotice('')
+    if(isMobile)prepareMobileLinks()
     dispatch({type:'OPEN_PICKER'})
-  },[])
+  },[isMobile,prepareMobileLinks])
 
   const closePicker=useCallback(()=>{
     dispatch({type:'CLOSE_PICKER'})
@@ -370,36 +396,28 @@ function EventShieldWalletBridge({
     setNotice('Pending signing request cleared. Check Activity before retrying if you already approved in your wallet.')
   },[])
 
-  const connectMobile=useCallback(async(name:WalletName)=>{
+  // Synchronous handler for native <a href="https://.../ul/v1/connect?..."> tap on iOS/mobile:
+  // Preserves the synchronous user gesture so iOS Universal Link handoff launches the installed wallet app directly.
+  const commitMobileConnect=useCallback((name:WalletName)=>{
     const gen=++generationRef.current
     cancelledGenRef.current=0
     clearTimeout(timerRef.current)
     setNotice('')
-    dispatch({type:'START_CONNECT',walletName:name,transport:'mobile-deeplink',relayed:relayAvailable})
-    try{
-      const {url,relayed}=await prepareConnectRedirect(name)
-      if(gen!==generationRef.current)return
-      dispatch({type:'START_CONNECT',walletName:name,transport:'mobile-deeplink',relayed})
-      timerRef.current=setTimeout(()=>{
-        if(gen===generationRef.current){
-          cancelledGenRef.current=++generationRef.current
-          try{cancelReturn()}catch{}
-          dispatch({
-            type:'FAIL',
-            code:'timeout',
-            message:'Connection timed out. Open Connect Wallet to retry, or open EventShield inside '+name+'.',
-            recoverableViaInAppBrowser:true,
-          })
-        }
-      },120_000)
-      location.assign(url)
-    }catch(error){
+    const entry=preparedRef.current[name]??createPreparedConnect(name)
+    const committed=commitPreparedConnect(entry)
+    dispatch({type:'START_CONNECT',walletName:name,transport:'mobile-deeplink',relayed:committed.relayed||relayAvailable})
+    timerRef.current=setTimeout(()=>{
       if(gen===generationRef.current){
-        clearTimeout(timerRef.current)
-        const info=classifyError(error)
-        dispatch({type:'FAIL',code:info.code,message:info.message,recoverableViaInAppBrowser:true})
+        cancelledGenRef.current=++generationRef.current
+        try{cancelReturn()}catch{}
+        dispatch({
+          type:'FAIL',
+          code:'timeout',
+          message:'Connection timed out. Open Connect Wallet to retry, or open EventShield inside '+name+'.',
+          recoverableViaInAppBrowser:true,
+        })
       }
-    }
+    },120_000)
   },[relayAvailable])
 
   const selectAndConnect=useCallback((adapterName:Adapter['name'])=>{
@@ -483,9 +501,10 @@ function EventShieldWalletBridge({
     executionWallet,
     mobileSession,
     pendingSignActive,
+    preparedConnects,
     openPicker,
     closePicker,
-    connectMobile,
+    commitMobileConnect,
     selectAndConnect,
     disconnect,
     cancelConnect,
@@ -493,8 +512,8 @@ function EventShieldWalletBridge({
   }),[
     machine,mounted,address,walletName,walletIcon,transport,capability,capabilityLabel,
     connected,connecting,isMobile,relayAvailable,notice,clearNotice,
-    executionWallet,mobileSession,pendingSignActive,openPicker,closePicker,
-    connectMobile,selectAndConnect,disconnect,cancelConnect,cancelPendingSign,
+    executionWallet,mobileSession,pendingSignActive,preparedConnects,openPicker,closePicker,
+    commitMobileConnect,selectAndConnect,disconnect,cancelConnect,cancelPendingSign,
   ])
 
   return <EventShieldWalletContext.Provider value={value}>{children}</EventShieldWalletContext.Provider>
