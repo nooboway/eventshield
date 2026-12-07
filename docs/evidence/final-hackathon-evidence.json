@@ -1,0 +1,239 @@
+{
+  "capturedAtUtc": "2026-12-07T11:40:00.027Z",
+  "previewUrl": "https://eventshield-step1.vercel.app",
+  "verifiedCommitSha": "cf3735f37f038d272172bfe4ad3612d796a7a761",
+  "branch": "feat/journey-simplification",
+  "safeguards": {
+    "executionApi": {
+      "configured": false,
+      "authorizationAvailable": false
+    },
+    "walletRelayApi": {
+      "configured": true
+    }
+  },
+  "livePhoenixReferences": {
+    "dataClassification": "Live Phoenix Perpetuals (@ellipsis-labs/rise) mainnet order-book midpoints",
+    "BTC": {
+      "price": "47738",
+      "at": 1796643494774,
+      "asset": "BTC"
+    },
+    "ETH": {
+      "price": "1483",
+      "at": 1796643495398,
+      "asset": "ETH"
+    },
+    "SOL": {
+      "price": "62.3",
+      "at": 1796643495283,
+      "asset": "SOL"
+    }
+  },
+  "liveSolanaWalletRead": {
+    "dataClassification": "Actual live on-chain Solana mainnet RPC read (read-only)",
+    "publicExampleAuthority": "BJsbrDPdpxvzP35TYJ7gmrcumqxVSqwDeEb4Gg3aV4Ax",
+    "slot": 478572695,
+    "refreshedAt": 1796643496188,
+    "solUi": "1.0299",
+    "usdcUi": "600.00",
+    "holdingsCount": 10,
+    "pricedCount": 0,
+    "unpricedCount": 10,
+    "totalPricedUsdMicro": "0",
+    "valuationNote": "Balances are read live on-chain; tokens without an active Helius getAssetBatch price quote remain honestly marked priceStatus=unpriced rather than fabricating USD totals.",
+    "sampleHoldings": [
+      {
+        "mint": "2nMPH9rrZwwYMxGg63JQKhEYyGWxRSyBvTDRqKgFZpzJ",
+        "symbol": "2nMP…ZpzJ",
+        "name": "Unknown SPL Token",
+        "program": "spl-token",
+        "decimals": 6,
+        "rawAmount": "89000000",
+        "uiAmount": "89",
+        "priceStatus": "unpriced",
+        "unitPriceMicro": null,
+        "usdValueMicro": null,
+        "accountCount": 1
+      },
+      {
+        "mint": "5miGUprcdtkDTVBFRkqL4ouT7isCRQYSSSYWRKQSmiaD",
+        "symbol": "5miG…miaD",
+        "name": "Unknown SPL Token",
+        "program": "spl-token",
+        "decimals": 6,
+        "rawAmount": "100000000000",
+        "uiAmount": "100000",
+        "priceStatus": "unpriced",
+        "unitPriceMicro": null,
+        "usdValueMicro": null,
+        "accountCount": 1
+      },
+      {
+        "mint": "6SWgjmuTyPAcYYU77Mzf1gE6QA7ZcZsbsfiThz2cW1VF",
+        "symbol": "6SWg…W1VF",
+        "name": "Unknown SPL Token",
+        "program": "spl-token",
+        "decimals": 9,
+        "rawAmount": "2557196033",
+        "uiAmount": "2.557196033",
+        "priceStatus": "unpriced",
+        "unitPriceMicro": null,
+        "usdValueMicro": null,
+        "accountCount": 1
+      },
+      {
+        "mint": "8p6NaGkyQ5ksqy3jb2wbMyn4oFe84VQERXkEnBs3gzZA",
+        "symbol": "8p6N…gzZA",
+        "name": "Unknown SPL Token",
+        "program": "spl-token",
+        "decimals": 9,
+        "rawAmount": "300000000000",
+        "uiAmount": "300",
+        "priceStatus": "unpriced",
+        "unitPriceMicro": null,
+        "usdValueMicro": null,
+        "accountCount": 1
+      }
+    ]
+  },
+  "livePhoenixTraderRead": {
+    "dataClassification": "Actual live on-chain Phoenix perpetual trader subaccounts (read-only)",
+    "publicExampleAuthority": "BJsbrDPdpxvzP35TYJ7gmrcumqxVSqwDeEb4Gg3aV4Ax",
+    "slot": 478572693,
+    "subaccountCount": 61,
+    "btcPositions": []
+  },
+  "liveJupiterDiscovery": {
+    "dataClassification": "Live Jupiter Prediction Markets API listings (indicative, not confirmed purchases)",
+    "totalReturned": 49,
+    "openCount": 27,
+    "closedCount": 22,
+    "researchOnlyExamples": [
+      {
+        "marketId": "POLY-7559110",
+        "title": "December 31, 2027",
+        "status": "open",
+        "closeTime": "1830315540",
+        "rulesSnippet": "This market will resolve to “Yes” if any wallet labeled as belonging to Satoshi Nakamoto on Arkham’s Intel Explorer shows an “Outflow” or “Swaps” transaction at"
+      },
+      {
+        "marketId": "POLY-7559111",
+        "title": "June 30, 2027",
+        "status": "open",
+        "closeTime": "1814414340",
+        "rulesSnippet": "This market will resolve to “Yes” if any wallet labeled as belonging to Satoshi Nakamoto on Arkham’s Intel Explorer shows an “Outflow” or “Swaps” transaction at"
+      },
+      {
+        "marketId": "POLY-1144471",
+        "title": "December 31, 2026",
+        "status": "open",
+        "closeTime": "1798779540",
+        "rulesSnippet": "This market will resolve to “Yes” if any wallet labeled as belonging to Satoshi Nakamoto on Arkham’s Intel Explorer shows an “Outflow” or “Swaps” transaction at"
+      }
+    ]
+  },
+  "suitabilityComparison": {
+    "eligibleLiveExample": {
+      "dataClassification": "Live Jupiter indicative order book + Live Binance BTCUSDT candle history + Hypothetical 0.1 BTC long position",
+      "marketId": "POLY-1339768",
+      "title": "↓ 40,000",
+      "side": "YES",
+      "closeTime": "1798779600",
+      "referencePrice": "47731",
+      "referenceAt": 1796643496412,
+      "suitable": true,
+      "eligible": true,
+      "reasons": [],
+      "history": {
+        "source": "Binance",
+        "symbol": "BTCUSDT",
+        "start": 1764010800000,
+        "cutoff": 1796643480000,
+        "threshold": "40000000000",
+        "comparison": "low <= threshold",
+        "verifiedAt": 1796643496445,
+        "state": "no_prior_touch_verified",
+        "complete": true,
+        "reason": null
+      },
+      "orderbookLevels": [
+        {
+          "ask": "413000",
+          "size": "100000000"
+        },
+        {
+          "ask": "414000",
+          "size": "176640000"
+        },
+        {
+          "ask": "415000",
+          "size": "100000000"
+        },
+        {
+          "ask": "416000",
+          "size": "100000000"
+        },
+        {
+          "ask": "417000",
+          "size": "100000000"
+        }
+      ],
+      "indicativePlan": {
+        "evidence": "indicative",
+        "feeEvidence": "assumed",
+        "desiredNetPayout": "386550000",
+        "excessNetPayout": "0",
+        "excessive": false,
+        "suitable": true,
+        "warning": null,
+        "contracts": "239390000",
+        "cost": "99007460",
+        "fees": "990075",
+        "estimatedCoverageBps": "1803",
+        "targetBps": "5000",
+        "highPremium": false,
+        "impactMicroUsd": "1000",
+        "quotedCoverage": null,
+        "actualCoverage": null
+      }
+    },
+    "unsuitableLiveOverhedgedExample": {
+      "dataClassification": "Live Jupiter indicative order book + Live Binance BTCUSDT candle history + Hypothetical 0.0005 BTC long position",
+      "marketId": "POLY-1339768",
+      "title": "↓ 40,000",
+      "side": "YES",
+      "suitable": false,
+      "eligible": true,
+      "excessive": true,
+      "warning": "Minimum acquisition exceeds requested protection",
+      "estimatedCoverageBps": "18260",
+      "costMicroUsd": "5001430",
+      "contractsMicro": "12110000",
+      "historyState": "no_prior_touch_verified"
+    },
+    "unsuitableLiveClosedMarketFailClosed": {
+      "dataClassification": "Live Jupiter closed/triggered market POLY-701502 (↓ 45,000) fail-closed rejection",
+      "marketId": "POLY-701502",
+      "httpStatus": 502,
+      "response": {
+        "error": "GET /orderbook/POLY-701502 HTTP 404 {\"type\":\"invalid_request_error\",\"message\":\"This market is closed.\",\"code\":\"orderbook_market_closed\",\"request_id\":\"7b9df62d-b0ed-404a-9e07-7d89f398caa3\"}"
+      }
+    },
+    "controlledRejectionFixtures": {
+      "dataClassification": "Controlled unit & Playwright rejection fixtures (not live market failures)",
+      "unitTestFiles": [
+        "src/risk/resolution.test.ts",
+        "src/product/history.test.ts",
+        "src/risk/engine.test.ts"
+      ],
+      "e2eFixtureScript": "scripts/guided-portfolio.cjs",
+      "verifiedRejectionReasons": [
+        "Prior qualifying touch established or unknown (prior_touch_verified)",
+        "Observation history unknown",
+        "No positive ask",
+        "Stale or unknown book"
+      ]
+    }
+  }
+}
