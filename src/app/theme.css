@@ -701,13 +701,122 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
   justify-content:space-between;
   align-items:center;
   flex-wrap:wrap;
-  gap:8px;
+  gap:10px;
   font-size:12px;
   color:#6c7e76;
   margin-top:32px;
   padding-top:16px;
   border-top:1px solid #dde6df;
 }
+.footer-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.footer-sep{opacity:.5}
+.footer-link{
+  color:#105c4c;
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.footer-link:hover{color:#0b4236}
+
+/* ==========================================================================
+   STAGE 3 PREVIEW, COMPLETED SIMULATION SUMMARY & FUTURE WORKFLOW PREVIEW
+   ========================================================================== */
+.plan-preview-block{margin-top:16px}
+.plan-cta-bar{
+  margin-top:18px;
+  padding-top:16px;
+  border-top:1px solid #e2ebe4;
+  align-items:center;
+}
+.summary-receipt{border-color:#b8d4c6}
+.receipt-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:14px 0 16px;
+}
+.receipt-item{
+  background:#f5f9f6;
+  border:1px solid #dce6df;
+  border-radius:10px;
+  padding:13px 15px;
+}
+.receipt-item dt{
+  font-size:11.5px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:#456055;
+  margin-bottom:4px;
+}
+.receipt-item dd{margin:0}
+.receipt-item strong{display:block;font-size:15.5px;color:#102f27;margin-bottom:3px}
+.receipt-item span{display:block;font-size:12.5px;color:#51675e;line-height:1.45}
+
+.future-preview{
+  background:#fbfcfa;
+  border:1.5px dashed #b7ccc0;
+}
+.future-disclaimer{
+  background:#fff4d9;
+  border:1px solid #ebd194;
+  color:#6c4616;
+  padding:11px 14px;
+  border-radius:9px;
+  font-size:13.5px;
+  font-weight:500;
+  margin:10px 0 16px;
+}
+.future-steps{
+  list-style:none;
+  padding:0;
+  margin:0;
+  display:grid;
+  gap:10px;
+}
+.future-steps li{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  background:#ffffff;
+  border:1px solid #dfe8e1;
+  border-radius:10px;
+  padding:12px 14px;
+}
+.future-step-num{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:26px;
+  height:26px;
+  border-radius:999px;
+  background:#e7f2ec;
+  color:#114f41;
+  font-size:12.5px;
+  font-weight:750;
+  flex-shrink:0;
+  margin-top:1px;
+}
+.future-steps strong{display:block;font-size:14px;color:#11322a;margin-bottom:2px}
+.future-steps p{margin:0;font-size:13px;color:#52685f;line-height:1.45}
+
+/* ==========================================================================
+   ABOUT / BUILDING EVENTSHIELD PAGE
+   ========================================================================== */
+.about-page{display:grid;gap:16px}
+.about-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.about-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.about-steps{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px}
+.about-steps li{background:#f5f9f6;border:1px solid #dce6df;border-radius:9px;padding:11px 13px}
+.about-steps strong{display:block;font-size:14px;color:#11362d;margin-bottom:2px}
+.about-steps span{display:block;font-size:13px;color:#50675d;line-height:1.45}
+.about-pillars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+.about-pillars>div{background:#f7faf8;border:1px solid #dfe8e1;border-radius:10px;padding:14px}
+.about-pillars h3{margin-bottom:6px;color:#11392f}
+.about-pillars p{margin:0}
+.story-card{background:#fbfdfb;border-color:#c4dacd}
+.story-card p{font-size:14.5px;line-height:1.68;color:#274038;margin:10px 0 0}
+.thanks-card{background:#f3f8f5;border-color:#c3d9cc}
 
 /* ==========================================================================
    MOBILE RESPONSIVE (390px iPhone & tablet)
@@ -724,7 +833,7 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
   .wallet-trigger-icon{width:15px;height:15px}
   .workspace{padding:16px 12px max(36px,env(safe-area-inset-bottom))}
   .card,.entry-card{padding:16px;border-radius:12px}
-  .entry-choices,.journey-preview,.sizing-modes,.outcomes,.scenario-inputs{grid-template-columns:1fr}
+  .entry-choices,.journey-preview,.sizing-modes,.outcomes,.scenario-inputs,.receipt-grid,.about-grid,.about-pillars{grid-template-columns:1fr}
   .stepper{gap:6px}
   .step-btn{flex-direction:column;align-items:flex-start;gap:4px;padding:9px 10px;font-size:12px}
   .position-bar{position:static;padding:12px;border-radius:10px}

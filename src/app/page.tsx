@@ -1,5 +1,6 @@
 'use client'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import Link from 'next/link'
 import dynamic from 'next/dynamic'
 const Wallet=dynamic(()=>import('./wallet'),{ssr:false})
 import {useEventShieldWallet} from './wallet-provider'
@@ -21,7 +22,7 @@ import {useRead} from './read'
 type Wire<T>=T extends bigint?string:T extends object?{[K in keyof T]:Wire<T[K]>}:T
 type Analysis=Wire<Awaited<ReturnType<typeof analysis>>>
 type LiveMarket=EventMarket&{openTime?:string|number;result?:string|null;pricing?:{buyYesPriceUsd?:string;buyNoPriceUsd?:string}}
-type View='entry'|'position'|'options'|'plan'|'wallet'
+type View='entry'|'position'|'options'|'plan'|'summary'|'wallet'
 type SourceMode='sample'|'wallet'|'inspect'
 
 const ASSET_CONFIG:Record<SupportedAsset,{
@@ -45,6 +46,7 @@ const HASH_TO_VIEW:Record<string,View>={
   discover:'options',
   plan:'plan',
   protection:'plan',
+  summary:'summary',
   wallet:'wallet',
   portfolio:'wallet',
   activity:'wallet',
@@ -103,7 +105,7 @@ export default function Page(){
 
   // Navigation & mode state (persists seamlessly across browser Back/Forward)
   const [view,setView]=useState<View>('entry')
-  const [lastJourneyView,setLastJourneyView]=useState<'entry'|'position'|'options'|'plan'>('position')
+  const [lastJourneyView,setLastJourneyView]=useState<'entry'|'position'|'options'|'plan'|'summary'>('position')
   const [sourceMode,setSourceMode]=useState<SourceMode>('sample')
   const [owner,setOwner]=useState('')
   const [authority,setAuthority]=useState('')
@@ -164,7 +166,7 @@ export default function Page(){
       const raw=window.location.hash.slice(1).toLowerCase()
       let mapped=HASH_TO_VIEW[raw]??'entry'
       if(raw==='sample')setSourceMode('sample')
-      if((raw==='protection'||mapped==='plan')&&!marketIdRef.current){
+      if((raw==='protection'||mapped==='plan'||mapped==='summary')&&!marketIdRef.current){
         mapped='options'
       }
       setView(mapped)
@@ -239,7 +241,7 @@ export default function Page(){
     needsMarketData?'view=reference&asset='+activeAsset+'&sample=1&r='+(refresh+Math.floor(clock/4)):''
   )
   const markets=useRead<LiveMarket[]>(
-    (view==='options'||view==='plan')&&cfg.verifiedHedges?'view=events&refresh='+refresh:''
+    (view==='options'||view==='plan'||view==='summary')&&cfg.verifiedHedges?'view=events&refresh='+refresh:''
   )
 
   // Effective position parameters
@@ -408,7 +410,7 @@ export default function Page(){
   const selectedSide=selectedSim?'YES':selectedLive?.side??null
 
   // Live server-verified analysis for selected live BTC market
-  const liveAnalysisQuery=view==='plan'&&selectedMarket&&!isFixture&&cfg.verifiedHedges&&activeQty
+  const liveAnalysisQuery=(view==='plan'||view==='summary')&&selectedMarket&&!isFixture&&cfg.verifiedHedges&&activeQty
     ?new URLSearchParams({
       view:'analysis',
       id:selectedMarket.marketId,
@@ -540,8 +542,8 @@ export default function Page(){
     :down?'For a long position, enter a price below the current reference.'
       :'For a short position, enter a price above the current reference.'
 
-  const inJourney=view==='position'||view==='options'||view==='plan'
-  const stageNum=view==='position'?1:view==='options'?2:3
+  const inJourney=view==='position'||view==='options'||view==='plan'||view==='summary'
+  const stageNum=view==='position'?1:view==='options'?2:view==='plan'?3:4
 
   function openPlanFor(id:string){
     setMarketId(id)
@@ -672,7 +674,7 @@ export default function Page(){
               </button>
               <button
                 type="button"
-                className={stageNum===3?'step-btn current':'step-btn'}
+                className={stageNum===3?'step-btn current':stageNum>3?'step-btn done':'step-btn'}
                 aria-current={stageNum===3?'step':undefined}
                 disabled={!validPosition||!selectedMarket}
                 onClick={()=>go('plan')}
@@ -1437,7 +1439,7 @@ export default function Page(){
                   </section>
                 ):(
                   <>
-                    {/* Unified Plain-Language Sizing Controls */}
+                    {/* Unified Stage 3 Plan Card: Sizing Controls + Instant Live Preview + Prominent Review CTA */}
                     <section className="card">
                       <h2>Size your protection</h2>
                       <p className="subtle">
@@ -1517,172 +1519,338 @@ export default function Page(){
                           </label>
                         </div>
                       </details>
-                    </section>
 
-                    {/* Unified Financial Comparison — All Outcomes in One Place */}
-                    {win&&lose&&plan?(
-                      <section className="card">
-                        <h2>Financial comparison</h2>
-                        <p className="subtle">
-                          Hypothetical outcomes for your {activeQty} {activeAsset} {activeSide} if {activeAsset} {down?'falls':'rises'} to {money(ap)}.
-                        </p>
-
-                        <div className="hedge-bill">
-                          <div className="bill-top">
-                            <div>
-                              <small>Hedge acquisition cost (including assumed {feePct}% fee)</small>
-                              <b>{money(win.outlay)}</b>
+                      {win&&lose&&plan?(
+                        <div className="plan-preview-block">
+                          <div className="hedge-bill">
+                            <div className="bill-top">
+                              <div>
+                                <small>Estimated protection cost (including assumed {feePct}% fee)</small>
+                                <b>{money(win.outlay)}</b>
+                              </div>
+                              <div className="bill-meta">
+                                <small>Contracts · Unused budget</small>
+                                <span>{Number(plan.contracts)/1e6} contracts · {money(budgetMicro!-win.outlay)} unused</span>
+                              </div>
                             </div>
-                            <div className="bill-meta">
-                              <small>Contracts · Unused budget</small>
-                              <span>{Number(plan.contracts)/1e6} contracts · {money(budgetMicro!-win.outlay)} unused</span>
+
+                            <div className="compare-pair">
+                              <div>
+                                <small>Requested protection</small>
+                                <strong>
+                                  {sizingMode==='Coverage'
+                                    ?target+'% of '+money(loss)
+                                    :'Up to '+money(budgetMicro)+' budget'}
+                                </strong>
+                              </div>
+                              <div>
+                                <small>Actual attainable protection</small>
+                                <strong>
+                                  {Number(plan.estimatedCoverageBps)/100}% ({money(win.hedge)} net offset)
+                                </strong>
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="compare-pair">
-                            <div>
-                              <small>Requested protection</small>
-                              <strong>
-                                {sizingMode==='Coverage'
-                                  ?target+'% of '+money(loss)
-                                  :'Up to '+money(budgetMicro)+' budget'}
-                              </strong>
-                            </div>
-                            <div>
-                              <small>Actual attainable protection</small>
-                              <strong>
-                                {Number(plan.estimatedCoverageBps)/100}% ({money(win.hedge)} net offset)
-                              </strong>
-                            </div>
-                          </div>
-
-                          <p className="bill-reason"><strong>{sizingReason}</strong></p>
-                          {capacity&&(
-                            <p>
-                              {isFixture?'Simulated depth':'Visible indicative depth'}: {Number(capacity.contracts)/1e6} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps)/100}% · Venue minimum $5.
-                            </p>
-                          )}
-                          {budgetMicro&&budgetMicro>capCost&&capacity&&(
-                            <p>Your budget exceeds visible depth. Additional spending cannot be filled against these levels.</p>
-                          )}
-                        </div>
-
-                        <div className="outcomes">
-                          <div className="outcome-card">
-                            <small>Loss without protection</small>
-                            <b>{money(win.perp)}</b>
-                            <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
-                          </div>
-                          <div className="outcome-card outcome-win">
-                            <small>Loss if prediction pays</small>
-                            <b>{money(win.combined)}</b>
-                            <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
-                          </div>
-                          <div className="outcome-card outcome-lose">
-                            <small>Loss if prediction does not pay</small>
-                            <b>{money(lose.combined)}</b>
-                            <span>Perp loss plus {money(win.outlay)} hedge cost</span>
-                          </div>
-                        </div>
-
-                        {plan.warning&&<p className="warning">{plan.warning}</p>}
-                        {plan.highPremium&&<p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
-
-                        <div className="limits-box">
-                          <strong>Important limitations</strong>
-                          <ul>
-                            <li>All figures are hypothetical and based on {isFixture?'simulated assumptions':'indicative order-book depth'}, not confirmed trade fills.</li>
-                            <li>Prediction payouts arrive only after market settlement and <strong>cannot prevent Phoenix perpetual liquidation</strong> or fund immediate margin calls.</li>
-                            <li>Live financial execution is disabled in this release—no funds are spent and no orders are submitted.</li>
-                          </ul>
-                        </div>
-
-                        <details className="subtle-details" open>
-                          <summary>Scenario chart &amp; custom closing price stress test</summary>
-                          <div className="controls">
-                            <label>
-                              Test another closing price (USD)
-                              <input type="number" min="0" step="any" value={exitPrice} onChange={ev=>setClosingInput(ev.target.value)}/>
-                            </label>
-                            {selectedRule?.kind==='touch'&&(
-                              <label>
-                                Binance window {selectedRule.down?'low':'high'} (USD)
-                                <input type="number" min="0" step="any" value={extremeInput} onChange={ev=>setExtremeInput(ev.target.value)}/>
-                              </label>
+                            <p className="bill-reason"><strong>{sizingReason}</strong></p>
+                            {capacity&&(
+                              <p>
+                                {isFixture?'Simulated depth':'Visible indicative depth'}: {Number(capacity.contracts)/1e6} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps)/100}% · Venue minimum $5.
+                              </p>
+                            )}
+                            {budgetMicro&&budgetMicro>capCost&&capacity&&(
+                              <p>Your budget exceeds visible depth. Additional spending cannot be filled against these levels.</p>
                             )}
                           </div>
-                          {customRow?(
-                            <>
-                              <p className="subtle">
-                                At {money(exit)}, the prediction <strong>{customRow.won?'pays out':'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
-                              </p>
-                              <Chart rows={[
-                                {name:'Adverse · pays',perp:String(win.perp),combined:String(win.combined)},
-                                {name:'Adverse · no payout',perp:String(lose.perp),combined:String(lose.combined)},
-                                {name:'Selected close',perp:String(customRow.perp),combined:String(customRow.combined)},
-                              ]}/>
-                            </>
-                          ):(
-                            <p className="subtle">Enter a valid closing price{selectedRule?.kind==='touch'?' and compatible window extreme':''} to plot the scenario.</p>
-                          )}
-                        </details>
 
-                        <details className="subtle-details" id="strategy-review">
-                          <summary>Advanced: Unsigned execution review (live submission disabled)</summary>
-                          <p className="subtle">
-                            Inspect unsigned transaction structure without submitting or spending funds.
-                          </p>
-                          <div className="controls">
-                            <label>
-                              Workflow mode
-                              <select value={workflow} onChange={ev=>setWorkflow(ev.target.value)}>
-                                <option>Protect Existing Position</option>
-                                <option>Open Protected Position</option>
-                              </select>
-                            </label>
+                          <div className="outcomes">
+                            <div className="outcome-card">
+                              <small>Loss without protection</small>
+                              <b>{money(win.perp)}</b>
+                              <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                            </div>
+                            <div className="outcome-card outcome-win">
+                              <small>Loss if prediction pays</small>
+                              <b>{money(win.combined)}</b>
+                              <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                            </div>
+                            <div className="outcome-card outcome-lose">
+                              <small>Loss if prediction does not pay</small>
+                              <b>{money(lose.combined)}</b>
+                              <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                            </div>
                           </div>
-                          <p className="subtle">
-                            {workflow==='Open Protected Position'
-                              ?'First inspect the hedge purchase. A keeper must fill the order before resizing the separate Phoenix leg.'
-                              :'Verify wallet ownership, current exposure, and a fresh executable quote.'}
-                          </p>
-                          {!isFixture&&owner&&!isObserved&&workflow==='Open Protected Position'&&evidence?.result.suitable&&(
-                            <Prepare
-                              key={[owner,activeQty,activeSide,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
-                              label="Inspect unsigned first leg"
-                              payload={{owner,mode:'Simulate',action:'open-hedge',id:evidence.market.marketId,qty:activeQty,side:activeSide,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
-                            />
-                          )}
-                          {!isFixture&&owner&&isObserved&&workflow==='Protect Existing Position'&&actual&&evidence?.result.suitable&&(
-                            <Prepare
-                              key={[owner,positionKey,actual.source.basePositionLots,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
-                              label="Prepare unsigned hedge"
-                              payload={{owner,mode:'My wallet',action:'buy',subaccount:selectedObserved!.subaccount,expectedLots:actual.source.basePositionLots,id:evidence.market.marketId,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
-                            />
-                          )}
-                          <button type="button" className="secondary" disabled>
-                            Preview only · Submission disabled
-                          </button>
-                        </details>
 
-                        <div className="stage-footer between">
-                          <button type="button" className="secondary" onClick={()=>go('options')}>
-                            ← Compare other markets
-                          </button>
-                          <button type="button" className="secondary" onClick={()=>go('position')}>
-                            Edit position &amp; scenario
-                          </button>
+                          {plan.warning&&<p className="warning">{plan.warning}</p>}
+                          {plan.highPremium&&<p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
+
+                          <div className="stage-footer between plan-cta-bar">
+                            <button type="button" className="secondary" onClick={()=>go('options')}>
+                              ← Compare other markets
+                            </button>
+                            <button
+                              type="button"
+                              className="primary primary-lg"
+                              disabled={!plan.contracts||plan.contracts<=0n}
+                              onClick={()=>go('summary')}
+                            >
+                              Review my protection plan →
+                            </button>
+                          </div>
+
+                          <details className="subtle-details">
+                            <summary>Scenario chart &amp; custom closing price stress test</summary>
+                            <div className="controls">
+                              <label>
+                                Test another closing price (USD)
+                                <input type="number" min="0" step="any" value={exitPrice} onChange={ev=>setClosingInput(ev.target.value)}/>
+                              </label>
+                              {selectedRule?.kind==='touch'&&(
+                                <label>
+                                  Binance window {selectedRule.down?'low':'high'} (USD)
+                                  <input type="number" min="0" step="any" value={extremeInput} onChange={ev=>setExtremeInput(ev.target.value)}/>
+                                </label>
+                              )}
+                            </div>
+                            {customRow?(
+                              <>
+                                <p className="subtle">
+                                  At {money(exit)}, the prediction <strong>{customRow.won?'pays out':'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
+                                </p>
+                                <Chart rows={[
+                                  {name:'Adverse · pays',perp:String(win.perp),combined:String(win.combined)},
+                                  {name:'Adverse · no payout',perp:String(lose.perp),combined:String(lose.combined)},
+                                  {name:'Selected close',perp:String(customRow.perp),combined:String(customRow.combined)},
+                                ]}/>
+                              </>
+                            ):(
+                              <p className="subtle">Enter a valid closing price{selectedRule?.kind==='touch'?' and compatible window extreme':''} to plot the scenario.</p>
+                            )}
+                          </details>
                         </div>
-                      </section>
-                    ):(
-                      <section className="card">
+                      ):(
                         <p role="status" className="subtle">
                           Enter a positive budget and valid offset to calculate your protection plan.
                         </p>
-                      </section>
-                    )}
+                      )}
+                    </section>
                   </>
                 )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* =================================================================
+            COMPLETED SIMULATION SUMMARY + FUTURE LIVE EXECUTION PREVIEW
+            ================================================================= */}
+        {view==='summary'&&(
+          <div className="stage-stack">
+            <div className="stage-head">
+              <div>
+                <small className="eyebrow">SIMULATION COMPLETE</small>
+                <h1>Your protection plan summary</h1>
+                <p className="lead-sub">
+                  Review your complete hypothetical protection plan below. No funds have been spent and no transaction has been signed.
+                </p>
+              </div>
+              <button type="button" className="secondary small-btn" onClick={()=>go('plan')}>
+                ← Edit plan
+              </button>
+            </div>
+
+            {!selectedMarket||!win||!lose||!plan?(
+              <section className="card">
+                <h2>No completed plan ready yet</h2>
+                <p className="subtle">Select a protection contract and sizing inputs first to review your plan summary.</p>
+                <button type="button" className="primary" onClick={()=>go('options')}>
+                  Browse protection options →
+                </button>
+              </section>
+            ):(
+              <>
+                <section className="card summary-receipt">
+                  <div className="status-row">
+                    <span className="status-chip warn">Simulation summary · No transaction signed</span>
+                    <span className={isObserved?'status-chip live':'status-chip sim'}>
+                      {isObserved?'Observed wallet position':'Simulated position'}
+                    </span>
+                    <span className={isFixture?'status-chip sim':liveVerifiedSuitable?'status-chip live':'status-chip warn'}>
+                      {isFixture
+                        ?'Simulated practice contract — not a live hedge'
+                        :liveVerifiedSuitable
+                          ?'Verified direct hedge · Live indicative book'
+                          :'Unsuitable — not a verified hedge'}
+                    </span>
+                  </div>
+
+                  <dl className="receipt-grid">
+                    <div className="receipt-item">
+                      <dt>Selected position &amp; scenario</dt>
+                      <dd>
+                        <strong>{activeQty} {activeAsset} {activeSide}</strong>
+                        <span>{portfolioMetrics?money(portfolioMetrics.notional):'—'} exposure · If {activeAsset} {down?'falls':'rises'} to {money(ap)}: −{money(loss)} modeled loss</span>
+                      </dd>
+                    </div>
+                    <div className="receipt-item">
+                      <dt>Prediction contract</dt>
+                      <dd>
+                        <strong>{formatMarketHeadline(selectedMarket.title,selectedRule,activeAsset)}</strong>
+                        <span>Buy {selectedSide} · {Number(plan.contracts)/1e6} contracts · Ends {formatDate(Number(selectedMarket.closeTime))}</span>
+                      </dd>
+                    </div>
+                    <div className="receipt-item">
+                      <dt>Estimated protection cost</dt>
+                      <dd>
+                        <strong>{money(win.outlay)}</strong>
+                        <span>Premium {money(plan.cost)} + assumed {feePct}% fee {money(plan.fees)} · {money(budgetMicro!-win.outlay)} unused from {money(budgetMicro)} budget</span>
+                      </dd>
+                    </div>
+                    <div className="receipt-item">
+                      <dt>Requested vs. attainable offset</dt>
+                      <dd>
+                        <strong>{Number(plan.estimatedCoverageBps)/100}% ({money(win.hedge)} net offset)</strong>
+                        <span>
+                          Requested {sizingMode==='Coverage'?target+'% of '+money(loss):'up to '+money(budgetMicro)+' budget'} · {sizingReason}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="outcomes">
+                    <div className="outcome-card">
+                      <small>Loss without protection</small>
+                      <b>{money(win.perp)}</b>
+                      <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                    </div>
+                    <div className="outcome-card outcome-win">
+                      <small>Outcome if prediction pays</small>
+                      <b>{money(win.combined)}</b>
+                      <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                    </div>
+                    <div className="outcome-card outcome-lose">
+                      <small>Outcome if prediction does not pay</small>
+                      <b>{money(lose.combined)}</b>
+                      <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                    </div>
+                  </div>
+
+                  {plan.warning&&<p className="warning">{plan.warning}</p>}
+                  {plan.highPremium&&<p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
+
+                  <div className="limits-box">
+                    <strong>Important limitations</strong>
+                    <ul>
+                      <li>All results are hypothetical scenario estimates based on {isFixture?'simulated assumptions':'indicative order-book depth'}, not guaranteed outcomes or confirmed fills.</li>
+                      <li>Prediction payouts arrive only after market settlement and <strong>cannot prevent Phoenix perpetual liquidation</strong> or fund immediate margin calls.</li>
+                      <li>Event occurrence does not guarantee an adverse price movement, and prediction-market contracts are not insurance.</li>
+                    </ul>
+                  </div>
+
+                  <details className="subtle-details">
+                    <summary>Scenario payoff chart</summary>
+                    <Chart rows={[
+                      {name:'Adverse · pays',perp:String(win.perp),combined:String(win.combined)},
+                      {name:'Adverse · no payout',perp:String(lose.perp),combined:String(lose.combined)},
+                    ]}/>
+                  </details>
+
+                  <details className="subtle-details" id="strategy-review">
+                    <summary>Advanced: Unsigned execution review (live submission disabled)</summary>
+                    <p className="subtle">
+                      Inspect unsigned transaction structure without submitting or spending funds.
+                    </p>
+                    <div className="controls">
+                      <label>
+                        Workflow mode
+                        <select value={workflow} onChange={ev=>setWorkflow(ev.target.value)}>
+                          <option>Protect Existing Position</option>
+                          <option>Open Protected Position</option>
+                        </select>
+                      </label>
+                    </div>
+                    <p className="subtle">
+                      {workflow==='Open Protected Position'
+                        ?'First inspect the hedge purchase. A keeper must fill the order before resizing the separate Phoenix leg.'
+                        :'Verify wallet ownership, current exposure, and a fresh executable quote.'}
+                    </p>
+                    {!isFixture&&owner&&!isObserved&&workflow==='Open Protected Position'&&evidence?.result.suitable&&(
+                      <Prepare
+                        key={[owner,activeQty,activeSide,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
+                        label="Inspect unsigned first leg"
+                        payload={{owner,mode:'Simulate',action:'open-hedge',id:evidence.market.marketId,qty:activeQty,side:activeSide,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
+                      />
+                    )}
+                    {!isFixture&&owner&&isObserved&&workflow==='Protect Existing Position'&&actual&&evidence?.result.suitable&&(
+                      <Prepare
+                        key={[owner,positionKey,actual.source.basePositionLots,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
+                        label="Prepare unsigned hedge"
+                        payload={{owner,mode:'My wallet',action:'buy',subaccount:selectedObserved!.subaccount,expectedLots:actual.source.basePositionLots,id:evidence.market.marketId,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
+                      />
+                    )}
+                    <button type="button" className="secondary" disabled>
+                      Preview only · Submission disabled
+                    </button>
+                  </details>
+                </section>
+
+                {/* Future Live Execution Workflow Preview (Clearly Distinguished, Never Simulated as Confirmed) */}
+                <section className="card future-preview">
+                  <div className="status-row">
+                    <span className="status-chip warn">Future workflow preview · Not enabled</span>
+                  </div>
+                  <h2>What happens when live execution is enabled?</h2>
+                  <p className="future-disclaimer">
+                    Live execution is not enabled in this demonstration. No funds have been spent, no prediction contracts have been purchased, and no transactions have been signed.
+                  </p>
+                  <ol className="future-steps">
+                    <li>
+                      <span className="future-step-num">1</span>
+                      <div>
+                        <strong>Refresh and validate the executable market quote</strong>
+                        <p>Re-check live Phoenix exposure, historical eligibility, and current Jupiter order-book depth before building an order.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="future-step-num">2</span>
+                      <div>
+                        <strong>Review and approve the transaction through Phantom or Solflare</strong>
+                        <p>Inspect the exact unsigned Solana transaction details and authorize it non-custodially inside your own wallet.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="future-step-num">3</span>
+                      <div>
+                        <strong>Submit and verify the transaction and resulting position</strong>
+                        <p>Broadcast the signed order on Solana and reconcile the confirmed prediction-market position on-chain.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="future-step-num">4</span>
+                      <div>
+                        <strong>Monitor protection alongside your perpetual trade</strong>
+                        <p>Track active hedge coverage alongside your perpetual position, with workflows to close early or claim after settlement.</p>
+                      </div>
+                    </li>
+                  </ol>
+                </section>
+
+                <div className="stage-footer between">
+                  <button type="button" className="secondary" onClick={()=>go('plan')}>
+                    ← Edit protection plan
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={()=>{
+                      setMarketId('')
+                      setClosingInput('')
+                      setExtremeInput('')
+                      go('position')
+                    }}
+                  >
+                    Start another simulation
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -1800,7 +1968,11 @@ export default function Page(){
         )}
 
         <footer className="site-footer">
-          <span>EventShield</span>
+          <div className="footer-left">
+            <span>EventShield</span>
+            <span className="footer-sep" aria-hidden="true">·</span>
+            <Link href="/about" className="footer-link">About EventShield &amp; the Build</Link>
+          </div>
           <span>Non-custodial Solana risk workspace · Read-only · Live execution disabled</span>
         </footer>
       </main>

@@ -134,10 +134,29 @@ async function run(){
     await jPage.getByText('Loss without protection').waitFor({timeout:5000})
     await jPage.getByText('Loss if prediction pays').waitFor({timeout:5000})
     await jPage.getByText('Loss if prediction does not pay').waitFor({timeout:5000})
-    await jPage.getByText('Important limitations').waitFor({timeout:5000})
+    const reviewBtn=jPage.getByRole('button',{name:/Review my protection plan/})
+    await reviewBtn.waitFor({timeout:5000})
     await checkFit('stage3-plan')
 
-    // Select another market (simulated practice contract) and verify back/forward state preservation
+    // Click Review my protection plan -> verify Completed Simulation Summary & mathematical consistency
+    await reviewBtn.click()
+    await jPage.getByRole('heading',{name:/Your protection plan summary/}).waitFor({timeout:5000})
+    await jPage.getByText('Simulation summary · No transaction signed').waitFor({timeout:5000})
+    await jPage.getByText('$100.00').first().waitFor({timeout:5000})
+    await jPage.getByText('41.67% ($450.05 net offset)').waitFor({timeout:5000})
+    await jPage.getByText('-$1,080.00').first().waitFor({timeout:5000})
+    await jPage.getByText('-$629.95').first().waitFor({timeout:5000})
+    await jPage.getByText('-$1,180.00').first().waitFor({timeout:5000})
+    await jPage.getByText('Important limitations').waitFor({timeout:5000})
+    // Verify future live execution preview is unmistakable and never claims a real trade
+    await jPage.getByText('Future workflow preview · Not enabled').waitFor({timeout:5000})
+    await jPage.getByRole('heading',{name:/What happens when live execution is enabled/}).waitFor({timeout:5000})
+    await jPage.getByText(/Live execution is not enabled in this demonstration\. No funds have been spent/).waitFor({timeout:5000})
+    await checkFit('stage4-summary')
+
+    // Edit protection plan -> preserves state -> return to Stage 2 -> pick simulated contract
+    await jPage.getByRole('button',{name:/Edit protection plan/}).click()
+    await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Choose another market/}).click()
     await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Practice with this contract/}).first().click()
@@ -180,6 +199,15 @@ async function run(){
     await jPage.getByRole('heading',{name:/Wallet, positions & activity/}).waitFor({timeout:5000})
     assert(new URL(jPage.url()).hash==='#wallet','Expected #portfolio -> #wallet, got '+jPage.url())
     await checkFit('wallet-secondary')
+
+    // Verify subtle footer link -> /about page -> responsive fit & link back
+    await jPage.getByRole('link',{name:/About EventShield & the Build/}).click()
+    await jPage.getByRole('heading',{name:/What building EventShield taught me/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).pathname==='/about','Expected /about pathname, got '+jPage.url())
+    await checkFit('about')
+    await jPage.getByRole('link',{name:/Open EventShield/}).click()
+    await jPage.getByRole('heading',{name:/Protect a perpetual trade/}).waitFor({timeout:5000})
+
     assert(jErrors.length===0,'Beginner journey page errors: '+jErrors.join('; '))
     await journeyCtx.close()
     }
