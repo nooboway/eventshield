@@ -109,6 +109,17 @@ async function run(){
     await jPage.getByRole('heading',{name:/Your position/}).waitFor({timeout:5000})
     await jPage.getByText('Simulated position').waitFor({timeout:5000})
     await jPage.getByLabel('Position size (BTC)').fill('0.25')
+    // Verify Entry price and Reference price are independent and explained clearly
+    await jPage.getByText(/Entry price, custom reference/).click()
+    await jPage.getByText(/Entry price is the price where you opened the trade/).waitFor({timeout:5000})
+    const entryField=jPage.getByLabel('Entry price (USD)')
+    const refField=jPage.getByLabel('Reference price (USD)')
+    const initEntry=await entryField.inputValue()
+    await refField.fill('45000')
+    assert(await entryField.inputValue()===initEntry,'Editing reference price must NOT change entry price')
+    await entryField.fill('41000')
+    assert(await refField.inputValue()==='45000','Editing entry price must NOT change reference price')
+    await refField.fill('43200')
     await jPage.getByRole('button',{name:'−10%'}).click()
     await checkFit('stage1-position')
 
@@ -122,13 +133,30 @@ async function run(){
     await jPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
     await checkFit('stage2-options')
 
-    // Stage 3: Evaluate live BTC hedge -> passes suitability -> displays Verified direct hedge
+    // Stage 3: Evaluate live BTC hedge -> passes suitability -> verify rapid slider interaction causes ZERO extra analysis refetches & ZERO flicker
+    let analysisReqCount=0
+    jPage.on('request',req=>{
+      if(req.url().includes('view=analysis')||req.url().includes('view=events'))analysisReqCount++
+    })
     await jPage.getByRole('button',{name:/Evaluate this hedge/}).first().click()
     await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
     await jPage.getByText('Verified direct hedge · Live indicative book').waitFor({timeout:5000})
     await jPage.getByText('Hypothetical outcome · Execution disabled').waitFor({timeout:5000})
+
+    // Rapid budget slider stress test (10 rapid changes -> 0 network refetches, slider stays mounted, final math accurate)
     await jPage.getByRole('button',{name:/I have a protection budget/}).click()
+    const countBeforeSlider=analysisReqCount
+    const budgetSlider=jPage.getByLabel('Protection budget slider ($)')
+    for(const val of ['15','25','40','60','80','100','140','180','200','220']){
+      await budgetSlider.fill(val)
+      assert(await jPage.getByText(/Checking live order-book depth/).count()===0,'Slider must never flash loading state at budget '+val)
+    }
+    assert(analysisReqCount===countBeforeSlider,'Rapid slider movement triggered unexpected network requests: '+(analysisReqCount-countBeforeSlider))
+    const finalCostAt220=await jPage.locator('.bill-top b').textContent()
+    assert(finalCostAt220==='$220.00','Expected $220.00 cost at $220 budget slider, got '+finalCostAt220)
+    // Switch back to Coverage mode with $100 cap so downstream summary assertions check deterministic $100 / 41.67% values
     await jPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
+    await jPage.getByLabel('Maximum budget cap (USD)').fill('100')
     await jPage.getByText('Requested protection').waitFor({timeout:5000})
     await jPage.getByText('Actual attainable protection').waitFor({timeout:5000})
     await jPage.getByText('Loss without protection').waitFor({timeout:5000})
@@ -137,6 +165,16 @@ async function run(){
     const reviewBtn=jPage.getByRole('button',{name:/Review my protection plan/})
     await reviewBtn.waitFor({timeout:5000})
     await checkFit('stage3-plan')
+
+    // Verify Dark Mode toggle + persistence across reload + dark screenshots
+    await jPage.getByRole('button',{name:/Color theme:/}).click()
+    await jPage.getByRole('menuitemradio',{name:/Dark/}).click()
+    assert(await jPage.evaluate(()=>document.documentElement.dataset.theme)==='dark','Expected dark theme applied')
+    assert(await jPage.evaluate(()=>localStorage.getItem('eventshield:theme'))==='dark','Expected dark theme persisted')
+    await checkFit('stage3-plan-dark')
+    await jPage.getByRole('button',{name:/Color theme:/}).click()
+    await jPage.getByRole('menuitemradio',{name:/Light/}).click()
+    assert(await jPage.evaluate(()=>document.documentElement.dataset.theme)==='light','Expected light theme restored')
 
     // Click Review my protection plan -> verify Completed Simulation Summary & mathematical consistency
     await reviewBtn.click()
@@ -200,13 +238,20 @@ async function run(){
     assert(new URL(jPage.url()).hash==='#wallet','Expected #portfolio -> #wallet, got '+jPage.url())
     await checkFit('wallet-secondary')
 
-    // Verify subtle footer link -> /about page -> responsive fit & link back
+    // Verify subtle footer link -> /about page -> responsive fit, dark persistence across reload, & link back
     await jPage.getByRole('link',{name:/About EventShield & the Build/}).click()
     await jPage.getByRole('heading',{name:/What building EventShield taught me/}).waitFor({timeout:5000})
     assert(new URL(jPage.url()).pathname==='/about','Expected /about pathname, got '+jPage.url())
     await checkFit('about')
+    await jPage.getByRole('button',{name:/Color theme:/}).click()
+    await jPage.getByRole('menuitemradio',{name:/Dark/}).click()
+    await jPage.reload({waitUntil:'networkidle'})
+    assert(await jPage.evaluate(()=>document.documentElement.dataset.theme)==='dark','Expected dark theme persisted across reload on /about')
+    await checkFit('about-dark')
     await jPage.getByRole('link',{name:/Open EventShield/}).click()
     await jPage.getByRole('heading',{name:/Protect a perpetual trade/}).waitFor({timeout:5000})
+    assert(await jPage.evaluate(()=>document.documentElement.dataset.theme)==='dark','Expected dark theme preserved navigating back to /')
+    await checkFit('entry-dark')
 
     assert(jErrors.length===0,'Beginner journey page errors: '+jErrors.join('; '))
     await journeyCtx.close()

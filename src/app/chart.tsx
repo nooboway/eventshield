@@ -7,8 +7,8 @@ export function Chart({rows}:{rows:Row[]}){
   <figure className="scenario-chart">
    <div className="legend"><span>● Unprotected</span><span>● With hedge</span></div>
    <svg className="chart-svg" viewBox={'0 0 580 '+(rows.length*30+24)} role="img" aria-label="Scenario PnL in USD, losses left of zero, gains right of zero">
-    <line x1="330" x2="330" y1="0" y2={rows.length*30} stroke="#bac6bd"/>
-    {rows.map((r,i)=><g key={r.name} transform={'translate(0 '+i*30+')'}><text x="0" y="15">{r.name}</text>{[r.perp,r.combined].map((v,k)=>v===null?null:<rect key={k} x={330+Math.min(0,scale(Number(v)))} y={5+k*8} width={Math.max(1,Math.abs(scale(Number(v))))} height="6" rx="2" fill={k?'#098465':'#94aaa2'}/>)}<text x="570" textAnchor="end" y="16">{usd(r.combined)}</text></g>)}
+    <line x1="330" x2="330" y1="0" y2={rows.length*30} stroke="var(--chart-axis)"/>
+    {rows.map((r,i)=><g key={r.name} transform={'translate(0 '+i*30+')'}><text x="0" y="15">{r.name}</text>{[r.perp,r.combined].map((v,k)=>v===null?null:<rect key={k} x={330+Math.min(0,scale(Number(v)))} y={5+k*8} width={Math.max(1,Math.abs(scale(Number(v))))} height="6" rx="2" fill={k?'var(--chart-hedged)':'var(--chart-unprotected)'}/>)}<text x="570" textAnchor="end" y="16">{usd(r.combined)}</text></g>)}
     <text x="330" textAnchor="middle" y={rows.length*30+16}>$0</text>
    </svg>
    <div className="chart-cards" aria-label="Scenario outcomes">

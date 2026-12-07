@@ -36,7 +36,7 @@ export function WalletHoldings({
         <>
           <div className="wallet-balances">
             <div>
-              <span>Estimated priced value</span>
+              <span>{balances.unpricedCount>0?'Estimated value of priced assets':'Estimated portfolio value'}</span>
               <b>{balances.unpricedCount&&!balances.pricedCount?'Unavailable':usd(balances.totalPricedUsdMicro)}</b>
             </div>
             <div>
@@ -52,6 +52,13 @@ export function WalletHoldings({
               <b>{predictionCount!==undefined?String(predictionCount):predictionError?'Unavailable':'Loading…'}</b>
             </div>
           </div>
+          {balances.holdings.length>0&&(
+            <p className="subtle price-meta">
+              {balances.pricedCount>0
+                ?('Pricing source: '+(balances.priceSource??'Verified market feed')+(balances.priceObservedAt?' · Observed '+new Date(balances.priceObservedAt).toLocaleTimeString():'')+(balances.unpricedCount>0?' · '+balances.unpricedCount+' unpriced token'+(balances.unpricedCount===1?'':'s')+' excluded from total.':'.'))
+                :'Market pricing is temporarily unavailable. Observed on-chain balances are shown below without fabricated USD estimates.'}
+            </p>
+          )}
           {balances.holdings.length===0?(
             <p className="subtle">No fungible SOL or SPL/Token-2022 balances found in this wallet.</p>
           ):(

@@ -49,6 +49,8 @@ export interface WalletPortfolioSnapshot {
   totalPricedUsdMicro:string
   pricedCount:number
   unpricedCount:number
+  priceSource?:string|null
+  priceObservedAt?:number|null
   solLamports:string
   solUi:string
   usdcMicro:string
@@ -72,8 +74,10 @@ export function buildWalletPortfolio(params:{
   solLamports:bigint
   tokenAccounts:RawTokenAccountInput[]
   pricesMicro:Readonly<Record<string,bigint>>
+  priceSource?:string|null
+  priceObservedAt?:number|null
 }):WalletPortfolioSnapshot{
-  const {address,slot,refreshedAt,solLamports,tokenAccounts,pricesMicro}=params
+  const {address,slot,refreshedAt,solLamports,tokenAccounts,pricesMicro,priceSource=null,priceObservedAt=null}=params
   const holdings:WalletHolding[]=[]
 
   const solPrice=pricesMicro['So11111111111111111111111111111111111111112']??null
@@ -160,11 +164,125 @@ export function buildWalletPortfolio(params:{
     totalPricedUsdMicro:totalPricedUsdMicro.toString(),
     pricedCount,
     unpricedCount,
+    priceSource:pricedCount>0?priceSource:null,
+    priceObservedAt:pricedCount>0?(priceObservedAt??refreshedAt):null,
     solLamports:solLamports.toString(),
     solUi:(Number(solLamports)/1e9).toFixed(4),
     usdcMicro:usdcMicro.toString(),
     usdcUi:(Number(usdcMicro)/1e6).toFixed(2),
     holdings,
+  }
+}
+
+export function parseUsdToMicro(value:unknown):bigint|null{
+  if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return null
+  const micro=Math.round(value*1e6)
+  if(!Number.isSafeInteger(micro)||micro<=0)return null
+  return BigInt(micro)
+}
+
+export function parseHeliusDasPrices(body:unknown,allowedIds:readonly string[]):Record<string,bigint>{
+  const out:Record<string,bigint>={}
+  const result=(body as {result?:unknown})?.result
+  if(!Array.isArray(result))return out
+  const allowed=new Set(allowedIds)
+  for(const asset of result){
+    const id=(asset as {id?:unknown})?.id
+    const quote=(asset as {token_info?:{price_info?:{price_per_token?:unknown;currency?:unknown}}})?.token_info?.price_info
+    if(typeof id!=='string'||!allowed.has(id))continue
+    if(quote?.currency!=='USD'&&quote?.currency!=='USDC')continue
+    const micro=parseUsdToMicro(quote?.price_per_token)
+    if(micro!==null)out[id]=micro
+  }
+  return out
+}
+
+export function parseJupiterV3Prices(body:unknown,allowedIds:readonly string[]):Record<string,bigint>{
+  const out:Record<string,bigint>={}
+  if(!body||typeof body!=='object'||Array.isArray(body))return out
+  const map=body as Record<string,{usdPrice?:unknown}>
+  for(const id of allowedIds){
+    const micro=parseUsdToMicro(map[id]?.usdPrice)
+    if(micro!==null)out[id]=micro
+  }
+  return out
+}
+
+function heliusDasEndpoints():string[]{
+  const urls:string[]=[]
+  const primary=process.env.HELIUS_RPC_URL?.trim()
+  if(primary)urls.push(primary)
+  const sponsored=process.env.SPONSORED_RPC_URL?.trim()
+  if(sponsored&&!urls.includes(sponsored)){
+    try{
+      if(new URL(sponsored).hostname.includes('helius'))urls.push(sponsored)
+    }catch{}
+  }
+  return urls
+}
+
+async function fetchVerifiedMintPrices(ids:readonly string[]):Promise<{
+  pricesMicro:Record<string,bigint>
+  priceSource:string|null
+  priceObservedAt:number|null
+}>{
+  const pricesMicro:Record<string,bigint>={}
+  const sources:string[]=[]
+  if(!ids.length)return {pricesMicro,priceSource:null,priceObservedAt:null}
+
+  // 1. Primary: Helius DAS getAssetBatch (verified mints + explicit USD/USDC currency check)
+  for(const endpoint of heliusDasEndpoints()){
+    try{
+      const response=await fetch(endpoint,{
+        method:'POST',
+        cache:'no-store',
+        signal:AbortSignal.timeout(4500),
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAssetBatch',params:{ids,displayOptions:{showFungible:true}}}),
+      })
+      if(!response.ok)continue
+      const body=await response.json()
+      const parsed=parseHeliusDasPrices(body,ids)
+      const count=Object.keys(parsed).length
+      if(count>0){
+        Object.assign(pricesMicro,parsed)
+        if(!sources.includes('Helius DAS'))sources.push('Helius DAS')
+        break
+      }
+    }catch{/* Continue to trusted mint-based fallback */}
+  }
+
+  // 2. Fallback: Jupiter Price API V3 for any verified mint still missing a quote
+  const missing=ids.filter(id=>!(id in pricesMicro))
+  if(missing.length>0){
+    const jupKey=process.env.JUPITER_API_KEY?.trim()
+    const jupEndpoints:[string,Record<string,string>][]=jupKey
+      ?[
+        ['https://api.jup.ag/price/v3?ids='+encodeURIComponent(missing.join(',')),{'x-api-key':jupKey}],
+        ['https://lite-api.jup.ag/price/v3?ids='+encodeURIComponent(missing.join(',')),{}],
+      ]
+      :[
+        ['https://lite-api.jup.ag/price/v3?ids='+encodeURIComponent(missing.join(',')),{}],
+      ]
+    for(const [url,headers] of jupEndpoints){
+      try{
+        const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(4500),headers})
+        if(!response.ok)continue
+        const body=await response.json()
+        const parsed=parseJupiterV3Prices(body,missing)
+        if(Object.keys(parsed).length>0){
+          Object.assign(pricesMicro,parsed)
+          if(!sources.includes('Jupiter Price API V3'))sources.push('Jupiter Price API V3')
+          break
+        }
+      }catch{/* Keep observed balances honestly unpriced if unavailable */}
+    }
+  }
+
+  return {
+    pricesMicro,
+    priceSource:sources.length?sources.join(' + '):null,
+    priceObservedAt:sources.length?Date.now():null,
   }
 }
 
@@ -203,19 +321,7 @@ export async function readWalletPortfolio(
   // Only verified mint identities can enter the priced subtotal. A missing market
   // quote (including for a stablecoin) leaves the balance visible and unpriced.
   const ids=[...new Set(['So11111111111111111111111111111111111111112',...tokenAccounts.map(t=>t.mint).filter(m=>Object.hasOwn(KNOWN_MINTS,m))])]
-  const pricesMicro:Record<string,bigint>={}
-  if(process.env.HELIUS_RPC_URL){
-    try{
-      const response=await fetch(process.env.HELIUS_RPC_URL,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(4500),headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAssetBatch',params:{ids,displayOptions:{showFungible:true}}})})
-      const body=await response.json()
-      if(response.ok&&Array.isArray(body.result))for(const asset of body.result){
-        const quote=asset?.token_info?.price_info
-        if(!ids.includes(asset?.id)||!['USD','USDC'].includes(quote?.currency))continue
-        const micro=Math.round(quote.price_per_token*1e6)
-        if(Number.isSafeInteger(micro)&&micro>0)pricesMicro[asset.id]=BigInt(micro)
-      }
-    }catch{/* Enrichment is optional. Keep the observed balances. */}
-  }
+  const {pricesMicro,priceSource,priceObservedAt}=await fetchVerifiedMintPrices(ids)
   return buildWalletPortfolio({
     address:ownerKey.toBase58(),
     slot,
@@ -223,5 +329,7 @@ export async function readWalletPortfolio(
     solLamports:BigInt(lamports),
     tokenAccounts,
     pricesMicro,
+    priceSource,
+    priceObservedAt,
   })
 }

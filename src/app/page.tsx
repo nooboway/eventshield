@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 const Wallet=dynamic(()=>import('./wallet'),{ssr:false})
 import {useEventShieldWallet} from './wallet-provider'
 import {WalletHoldings} from './wallet-holdings'
+import {ThemeToggle} from './theme-toggle'
 import {Prepare} from './prepare'
 import {CollateralReview} from './collateral'
 import {WalletReceipts} from './receipts'
@@ -122,8 +123,8 @@ export default function Page(){
   const [side,setSide]=useState<'long'|'short'>('long')
   const [qty,setQty]=useState('0.1')
   const [move,setMove]=useState(8)
-  const [manualRef,setManualRef]=useState('')
-  const [entryInput,setEntryInput]=useState('')
+  const [manualRef,setManualRef]=useState<string|null>(null)
+  const [entryInput,setEntryInput]=useState<string|null>(null)
   const [adverseInput,setAdverseInput]=useState('')
   const [leverage,setLeverage]=useState('2')
   const [anchor,setAnchor]=useState(ASSET_CONFIG.BTC.fallbackPrice)
@@ -206,13 +207,16 @@ export default function Page(){
   const needsMarketData=view!=='entry'
   const person=sourceMode==='inspect'?inspection:sourceMode==='wallet'?owner:''
   const trader=useRead<{accounts:Wire<ReturnType<typeof portfolio>>;slot:number}>(
-    person?'view=trader&owner='+encodeURIComponent(person)+'&r='+refresh:''
+    person?'view=trader&owner='+encodeURIComponent(person)+'&r='+refresh:'',
+    {keepPrevious:true}
   )
   const positions=useRead<{data:Record<string,unknown>[]}>(
-    owner?'view=positions&owner='+encodeURIComponent(owner)+'&r='+refresh:''
+    owner?'view=positions&owner='+encodeURIComponent(owner)+'&r='+refresh:'',
+    {keepPrevious:true}
   )
   const balances=useRead<WalletPortfolioSnapshot>(
-    owner?'view=balances&owner='+encodeURIComponent(owner)+'&r='+refresh:''
+    owner?'view=balances&owner='+encodeURIComponent(owner)+'&r='+refresh:'',
+    {keepPrevious:true}
   )
 
   const allPositions=useMemo(
@@ -241,7 +245,8 @@ export default function Page(){
     needsMarketData?'view=reference&asset='+activeAsset+'&sample=1&r='+(refresh+Math.floor(clock/4)):''
   )
   const markets=useRead<LiveMarket[]>(
-    (view==='options'||view==='plan'||view==='summary')&&cfg.verifiedHedges?'view=events&refresh='+refresh:''
+    (view==='options'||view==='plan'||view==='summary')&&cfg.verifiedHedges?'view=events&refresh='+refresh:'',
+    {keepPrevious:true}
   )
 
   // Effective position parameters
@@ -259,8 +264,9 @@ export default function Page(){
   const observedEntryPrice=isObserved&&actual?.source.entryPriceUsd
     ?String(actual.source.entryPriceUsd)
     :''
-  const reference=manualRef||observedRefPrice||ref.data?.price||String(cfg.fallbackPrice)
-  const entry=entryInput||observedEntryPrice||reference
+  const liveRefDefault=observedRefPrice||ref.data?.price||String(cfg.fallbackPrice)
+  const reference=manualRef!==null?manualRef:liveRefDefault
+  const entry=entryInput!==null?entryInput:(observedEntryPrice||liveRefDefault)
   const suggestedAdverse=String(Number((Number(reference)*(1+(down?-move:move)/100)).toFixed(6)))
   const adversePrice=adverseInput||suggestedAdverse
   const exitPrice=closingInput||adversePrice
@@ -284,8 +290,8 @@ export default function Page(){
     const nextCfg=ASSET_CONFIG[next]
     setAsset(next)
     setQty(nextCfg.defaultQty)
-    setManualRef('')
-    setEntryInput('')
+    setManualRef(null)
+    setEntryInput(null)
     setAdverseInput('')
     setClosingInput('')
     setExtremeInput('')
@@ -409,22 +415,27 @@ export default function Page(){
   const selectedRule=selectedSim?parseRule(selectedSim):selectedLive?.rule??null
   const selectedSide=selectedSim?'YES':selectedLive?.side??null
 
-  // Live server-verified analysis for selected live BTC market
+  // Live server-verified analysis for selected live BTC market.
+  // Keyed strictly by market identity + position (NOT budget/target/fee/days), so
+  // dragging sliders or toggling sizing modes recalculates deterministically in-browser
+  // with zero network requests and zero UI flicker.
   const liveAnalysisQuery=(view==='plan'||view==='summary')&&selectedMarket&&!isFixture&&cfg.verifiedHedges&&activeQty
     ?new URLSearchParams({
       view:'analysis',
       id:selectedMarket.marketId,
       qty:activeQty,
       side:activeSide,
-      budget,
-      target:sizingMode==='Budget'?'100':target,
-      days,
-      fee:feePct,
-      r:String(refresh+Math.floor(clock/2)),
+      budget:'100',
+      target:'50',
+      days:'1',
+      fee:'1',
+      r:String(refresh+Math.floor(clock/4)),
     }).toString()
     :''
-  const observed=useRead<Analysis>(liveAnalysisQuery)
-  const evidence=observed.data
+  const observed=useRead<Analysis>(liveAnalysisQuery,{keepPrevious:true})
+  // Never leak a previous market's cached book into a newly selected market
+  const evidence=observed.data&&selectedMarket&&observed.data.market.marketId===selectedMarket.marketId?observed.data:undefined
+  const evidenceRefreshing=Boolean(observed.refreshing&&evidence)
   const [evidenceReceivedAt,setEvidenceReceivedAt]=useState(0)
   useEffect(()=>{
     if(evidence)setEvidenceReceivedAt(Date.now())
@@ -571,6 +582,7 @@ export default function Page(){
           </a>
           <span className="headerline">Perpetual downside &amp; event protection</span>
           <div className="header-actions">
+            <ThemeToggle/>
             <button
               type="button"
               className={view==='wallet'?'header-link active':'header-link'}
@@ -856,8 +868,8 @@ export default function Page(){
                                 aria-pressed={active}
                                 onClick={()=>{
                                   setPositionKey(key)
-                                  setManualRef('')
-                                  setEntryInput('')
+                                  setManualRef(null)
+                                  setEntryInput(null)
                                   setAdverseInput('')
                                   setMarketId('')
                                 }}
@@ -953,14 +965,32 @@ export default function Page(){
 
                 <details className="subtle-details">
                   <summary>Entry price, custom reference &amp; leverage assumptions</summary>
+                  <p className="subtle">
+                    <strong>Entry price</strong> is the price where you opened the trade (for your existing P&amp;L). <strong>Reference price</strong> is the current market price—EventShield models forward risk and sizes protection from the reference price.
+                  </p>
                   <div className="controls">
                     <label>
                       Entry price (USD)
-                      <input type="number" min="0" step="any" value={entryInput||reference} onChange={ev=>setEntryInput(ev.target.value)}/>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={entry}
+                        onChange={ev=>setEntryInput(ev.target.value)}
+                      />
                     </label>
                     <label>
                       Reference price (USD)
-                      <input type="number" min="0" step="any" value={reference} onChange={ev=>setManualRef(ev.target.value)}/>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={reference}
+                        onChange={ev=>{
+                          if(entryInput===null)setEntryInput(observedEntryPrice||liveRefDefault)
+                          setManualRef(ev.target.value)
+                        }}
+                      />
                     </label>
                     <label>
                       Assumed leverage (×)
@@ -1350,6 +1380,8 @@ export default function Page(){
                             :'Checking suitability & live book…'}
                     </span>
                     <span className="status-chip warn">Hypothetical outcome · Execution disabled</span>
+                    {evidenceRefreshing&&<span className="status-chip sim" role="status">Updating live book…</span>}
+                    {!isFixture&&evidence&&eligible&&!fresh&&<span className="status-chip warn" role="status">Quote stale — tap Refresh</span>}
                   </div>
 
                   <div className="plan-market-head">

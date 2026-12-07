@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {buildWalletPortfolio} from './wallet-portfolio'
+import {buildWalletPortfolio,parseHeliusDasPrices,parseJupiterV3Prices} from './wallet-portfolio'
 
 it('handles empty wallets cleanly with zero balances and zero holdings',()=>{
   const snap=buildWalletPortfolio({
@@ -62,4 +62,54 @@ it('values only verified mints and uses an observed USDT price even below peg',(
  expect(snapshot.holdings.map(h=>h.uiAmount)).toEqual(['30.506','1000000000.000000001'])
  expect(snapshot.unpricedCount).toBe(1)
  expect(buildWalletPortfolio({...params,pricesMicro:{}}).pricedCount).toBe(0)
+})
+
+it('parses valid Helius DAS and Jupiter V3 prices while rejecting invalid, zero, negative, non-finite, and wrong-currency quotes',()=>{
+  const SOL='So11111111111111111111111111111111111111112'
+  const USDC='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const USDT='Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+  const allowed=[SOL,USDC,USDT]
+
+  const helius=parseHeliusDasPrices({
+    result:[
+      {id:SOL,token_info:{price_info:{price_per_token:61.47251,currency:'USDC'}}},
+      {id:USDC,token_info:{price_info:{price_per_token:0.999853,currency:'USD'}}},
+      {id:USDT,token_info:{price_info:{price_per_token:0.99923,currency:'EUR'}}}, // wrong currency -> rejected
+      {id:'UnlistedMint',token_info:{price_info:{price_per_token:10,currency:'USD'}}}, // not in allowed -> rejected
+    ],
+  },allowed)
+  expect(helius[SOL]).toBe(61_472_510n)
+  expect(helius[USDC]).toBe(999_853n)
+  expect(helius[USDT]).toBeUndefined()
+
+  const jup=parseJupiterV3Prices({
+    [SOL]:{usdPrice:61.47},
+    [USDC]:{usdPrice:0}, // zero -> rejected
+    [USDT]:{usdPrice:0.999107},
+    BadNeg:{usdPrice:-5},
+    BadNaN:{usdPrice:Number.NaN},
+  },allowed)
+  expect(jup[SOL]).toBe(61_470_000n)
+  expect(jup[USDC]).toBeUndefined()
+  expect(jup[USDT]).toBe(999_107n)
+
+  const snap=buildWalletPortfolio({
+    address:'4yqLvu8fXPNgwECz2CsafFK68FfnNefMBvzqmBbvKU6a',
+    slot:478596083,
+    refreshedAt:1796643500000,
+    solLamports:129_122_533n,
+    tokenAccounts:[
+      {mint:USDC,rawAmount:10_111_997n,decimals:6,program:'spl-token'},
+      {mint:USDT,rawAmount:30_506_000n,decimals:6,program:'spl-token'},
+    ],
+    pricesMicro:{[SOL]:helius[SOL],[USDC]:helius[USDC],[USDT]:jup[USDT]},
+    priceSource:'Helius DAS + Jupiter Price API V3',
+    priceObservedAt:1796643500000,
+  })
+  expect(snap.pricedCount).toBe(3)
+  expect(snap.unpricedCount).toBe(0)
+  expect(snap.priceSource).toBe('Helius DAS + Jupiter Price API V3')
+  // ~7.937 + 10.110 + 30.479 = ~$48.526
+  expect(BigInt(snap.totalPricedUsdMicro)).toBeGreaterThan(48_000_000n)
+  expect(BigInt(snap.totalPricedUsdMicro)).toBeLessThan(49_000_000n)
 })

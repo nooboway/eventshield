@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import {ThemeToggle} from '../theme-toggle'
 
 export const metadata={
   title:'About EventShield & the Build | EventShield',
@@ -16,6 +17,7 @@ export default function AboutPage(){
           </Link>
           <span className="headerline">About EventShield &amp; the Build</span>
           <div className="header-actions">
+            <ThemeToggle/>
             <Link href="/" className="header-link">
               ← Open EventShield
             </Link>
