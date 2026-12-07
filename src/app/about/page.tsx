@@ -59,7 +59,7 @@ export default function AboutPage(){
               <span className="ss-cta-label">Try EventShield</span>
             </Link>
             <a
-              href="https://github.com/nooboway/eventshield"
+              href="https://github.com/nooboway/eventshield/tree/feat/journey-simplification"
               target="_blank"
               rel="noreferrer"
               className="ss-hero-cta-secondary"
@@ -181,7 +181,7 @@ export default function AboutPage(){
               Public demo
             </a>
             <a
-              href="https://github.com/nooboway/eventshield"
+              href="https://github.com/nooboway/eventshield/tree/feat/journey-simplification"
               target="_blank"
               rel="noreferrer"
               className="secondary about-btn"
