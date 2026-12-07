@@ -2,23 +2,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-const Wallet=dynamic(()=>import('./wallet'),{ssr:false})
-import {useEventShieldWallet} from './wallet-provider'
-import {WalletHoldings} from './wallet-holdings'
-import {ThemeToggle} from './theme-toggle'
-import {Prepare} from './prepare'
-import {CollateralReview} from './collateral'
-import {WalletReceipts} from './receipts'
-import {Recovery} from './recovery'
-import {Chart,usd} from './chart'
-import {decimal,exposure,value,size,scenario,type Exposure,type Market} from '../risk/engine'
-import {parseRule,protectiveSide,outcome,type Horizon,type Rule} from '../risk/resolution'
-import {protectionEstimate} from '../risk/protection'
-import type {analysis,SupportedAsset} from '../product/analysis'
-import type {portfolio} from '../risk/portfolio'
-import type {WalletPortfolioSnapshot} from '../product/wallet-portfolio'
-import type {EventMarket} from '../domain/types'
-import {useRead} from './read'
+const Wallet = dynamic(() => import('./wallet'), { ssr: false })
+import { useEventShieldWallet } from './wallet-provider'
+import { WalletHoldings } from './wallet-holdings'
+import { ThemeToggle } from './theme-toggle'
+import { Prepare } from './prepare'
+import { CollateralReview } from './collateral'
+import { WalletReceipts } from './receipts'
+import { Recovery } from './recovery'
+import { Chart, usd } from './chart'
+import { decimal, exposure, value, size, scenario, type Exposure, type Market } from '../risk/engine'
+import { parseRule, protectiveSide, outcome, type Horizon, type Rule } from '../risk/resolution'
+import { protectionEstimate } from '../risk/protection'
+import type { analysis, SupportedAsset } from '../product/analysis'
+import type { portfolio } from '../risk/portfolio'
+import type { WalletPortfolioSnapshot } from '../product/wallet-portfolio'
+import type { EventMarket } from '../domain/types'
+import { useRead } from './read'
 
 type Wire<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: Wire<T[K]> } : T
 type Analysis = Wire<Awaited<ReturnType<typeof analysis>>>
@@ -204,19 +204,19 @@ export default function Page() {
   }, [go])
 
   // Data fetching (only fetch what is needed for active views)
-  const needsMarketData=view!=='entry'
-  const person=sourceMode==='inspect'?inspection:sourceMode==='wallet'?owner:''
-  const trader=useRead<{accounts:Wire<ReturnType<typeof portfolio>>;slot:number}>(
-    person?'view=trader&owner='+encodeURIComponent(person)+'&r='+refresh:'',
-    {keepPrevious:true}
+  const needsMarketData = view !== 'entry'
+  const person = sourceMode === 'inspect' ? inspection : sourceMode === 'wallet' ? owner : ''
+  const trader = useRead<{ accounts: Wire<ReturnType<typeof portfolio>>; slot: number }>(
+    person ? 'view=trader&owner=' + encodeURIComponent(person) + '&r=' + refresh : '',
+    { keepPrevious: true }
   )
-  const positions=useRead<{data:Record<string,unknown>[]}>(
-    owner?'view=positions&owner='+encodeURIComponent(owner)+'&r='+refresh:'',
-    {keepPrevious:true}
+  const positions = useRead<{ data: Record<string, unknown>[] }>(
+    owner ? 'view=positions&owner=' + encodeURIComponent(owner) + '&r=' + refresh : '',
+    { keepPrevious: true }
   )
-  const balances=useRead<WalletPortfolioSnapshot>(
-    owner?'view=balances&owner='+encodeURIComponent(owner)+'&r='+refresh:'',
-    {keepPrevious:true}
+  const balances = useRead<WalletPortfolioSnapshot>(
+    owner ? 'view=balances&owner=' + encodeURIComponent(owner) + '&r=' + refresh : '',
+    { keepPrevious: true }
   )
 
   const allPositions = useMemo(
@@ -244,9 +244,9 @@ export default function Page() {
   const ref = useRead<{ price: string; at: number; asset?: SupportedAsset }>(
     needsMarketData ? 'view=reference&asset=' + activeAsset + '&sample=1&r=' + (refresh + Math.floor(clock / 4)) : ''
   )
-  const markets=useRead<LiveMarket[]>(
-    (view==='options'||view==='plan'||view==='summary')&&cfg.verifiedHedges?'view=events&refresh='+refresh:'',
-    {keepPrevious:true}
+  const markets = useRead<LiveMarket[]>(
+    (view === 'options' || view === 'plan' || view === 'summary') && cfg.verifiedHedges ? 'view=events&refresh=' + refresh : '',
+    { keepPrevious: true }
   )
 
   // Effective position parameters
@@ -425,21 +425,21 @@ export default function Page() {
       id: selectedMarket.marketId,
       qty: activeQty,
       side: activeSide,
-      budget:'100',
-      target:'50',
-      days:'1',
-      fee:'1',
-      r:String(refresh+Math.floor(clock/4)),
+      budget: '100',
+      target: '50',
+      days: '1',
+      fee: '1',
+      r: String(refresh + Math.floor(clock / 4)),
     }).toString()
-    :''
-  const observed=useRead<Analysis>(liveAnalysisQuery,{keepPrevious:true})
+    : ''
+  const observed = useRead<Analysis>(liveAnalysisQuery, { keepPrevious: true })
   // Never leak a previous market's cached book into a newly selected market
-  const evidence=observed.data&&selectedMarket&&observed.data.market.marketId===selectedMarket.marketId?observed.data:undefined
-  const evidenceRefreshing=Boolean(observed.refreshing&&evidence)
-  const [evidenceReceivedAt,setEvidenceReceivedAt]=useState(0)
-  useEffect(()=>{
-    if(evidence)setEvidenceReceivedAt(Date.now())
-  },[evidence])
+  const evidence = observed.data && selectedMarket && observed.data.market.marketId === selectedMarket.marketId ? observed.data : undefined
+  const evidenceRefreshing = Boolean(observed.refreshing && evidence)
+  const [evidenceReceivedAt, setEvidenceReceivedAt] = useState(0)
+  useEffect(() => {
+    if (evidence) setEvidenceReceivedAt(Date.now())
+  }, [evidence])
 
   const simHorizon: Horizon = {
     observationStart: now,
@@ -582,7 +582,7 @@ export default function Page() {
           </a>
           <span className="headerline">Perpetual downside &amp; event protection</span>
           <div className="header-actions">
-            <ThemeToggle/>
+            <ThemeToggle />
             <Wallet
               onAccount={accountChanged}
               activityOpen={view === 'wallet'}
@@ -604,7 +604,7 @@ export default function Page() {
             </div>
             <h1>Protect a perpetual trade against a specific price move.</h1>
             <p className="lead">
-              Choose a position, see what an adverse move could cost you, and evaluate Jupiter prediction markets that pay $1 per contract if that move happens—before risking funds.
+              Choose a position, see what an adverse move could cost you, and evaluate Jupiter prediction markets that pay $1 per contract if that move happens, before risking funds.
             </p>
 
             <div className="entry-choices">
@@ -703,7 +703,7 @@ export default function Page() {
                   </span>
                   <strong>{activeQty} {activeAsset} {activeSide}</strong>
                   <span className="pos-sep">·</span>
-                  <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure</span>
+                  <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '-'} exposure</span>
                   <span className="pos-sep">·</span>
                   <span>
                     If {activeAsset} {down ? 'falls' : 'rises'} to <b>{money(ap)}</b>: <b className="loss-inline">−{money(loss)}</b>
@@ -827,7 +827,7 @@ export default function Page() {
                   <div className="empty-state-box">
                     <p><strong>No active Phoenix perpetual positions found for this wallet.</strong></p>
                     <p className="subtle">
-                      Your wallet holdings above are real on-chain balances. EventShield never presents a hypothetical trade as an actual holding—start a clearly labeled what-if scenario below to explore protection.
+                      Your wallet holdings above are real on-chain balances. EventShield never presents a hypothetical trade as an actual holding. Start a clearly labeled what-if scenario below to explore protection.
                     </p>
                     <div className="btn-row">
                       <button type="button" className="primary" onClick={startSampleFlow}>
@@ -904,9 +904,9 @@ export default function Page() {
                       value={asset}
                       onChange={ev => switchAsset(ev.target.value as SupportedAsset)}
                     >
-                      <option value="BTC">BTC — Live Phoenix + Verified Jupiter hedges</option>
-                      <option value="ETH">ETH — Live Phoenix risk simulation</option>
-                      <option value="SOL">SOL — Live Phoenix risk simulation</option>
+                      <option value="BTC">BTC: Live Phoenix + Verified Jupiter hedges</option>
+                      <option value="ETH">ETH: Live Phoenix risk simulation</option>
+                      <option value="SOL">SOL: Live Phoenix risk simulation</option>
                     </select>
                   </label>
                   <label>
@@ -960,7 +960,7 @@ export default function Page() {
                 <details className="subtle-details">
                   <summary>Entry price, custom reference &amp; leverage assumptions</summary>
                   <p className="subtle">
-                    <strong>Entry price</strong> is the price where you opened the trade (for your existing P&amp;L). <strong>Reference price</strong> is the current market price—EventShield models forward risk and sizes protection from the reference price.
+                    <strong>Entry price</strong> is the price where you opened the trade (for your existing P&amp;L). <strong>Reference price</strong> is the current market price. EventShield models forward risk and sizes protection from the reference price.
                   </p>
                   <div className="controls">
                     <label>
@@ -987,8 +987,22 @@ export default function Page() {
                       />
                     </label>
                     <label>
-                      Assumed leverage (×)
-                      <input type="number" min="1" step="any" value={leverage} onChange={ev => setLeverage(ev.target.value)} />
+                      Assumed leverage
+                      <span className="input-suffix-box">
+                        <span className="input-sizer">
+                          <span className="input-sizer-mirror" aria-hidden="true">{leverage || '0'}</span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            aria-label="Assumed leverage"
+                            min="1"
+                            step="any"
+                            value={leverage}
+                            onChange={ev => setLeverage(ev.target.value)}
+                          />
+                        </span>
+                        <span className="input-suffix" aria-hidden="true">x</span>
+                      </span>
                     </label>
                   </div>
                   <p className="subtle">
@@ -1048,8 +1062,8 @@ export default function Page() {
                 <div className="trade-banner">
                   <div>
                     <small>{isObserved ? 'Your observed' : 'Your simulated'} {activeAsset} {activeSide}</small>
-                    <b>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure</b>
-                    <span>{activeQty || '—'} {activeAsset} · Reference {money(r)}</span>
+                    <b>{portfolioMetrics ? money(portfolioMetrics.notional) : '-'} exposure</b>
+                    <span>{activeQty || '-'} {activeAsset} · Reference {money(r)}</span>
                   </div>
                   <div>
                     <small>If {activeAsset} {down ? 'falls' : 'rises'} to {money(ap)}</small>
@@ -1156,7 +1170,7 @@ export default function Page() {
                             <div className="status-row">
                               {verdict ? (
                                 <span className={verdict.suitable ? 'status-chip live' : 'status-chip warn'}>
-                                  {verdict.suitable ? 'Verified direct hedge' : 'Unsuitable — not a verified hedge'}
+                                  {verdict.suitable ? 'Verified direct hedge' : 'Unsuitable: not a verified hedge'}
                                 </span>
                               ) : (
                                 <span className="status-chip sim">Suitability check runs next</span>
@@ -1185,7 +1199,7 @@ export default function Page() {
                             <dt>Why it&apos;s relevant</dt>
                             <dd>
                               {triggersAtScenario
-                                ? 'Directly aligned with your BTC ' + activeSide + '—this contract pays $1 per contract if BTC reaches your ' + money(ap) + ' scenario.'
+                                ? 'Directly aligned with your BTC ' + activeSide + ': this contract pays $1 per contract if BTC reaches your ' + money(ap) + ' scenario.'
                                 : 'Directionally aligned with your BTC ' + activeSide + ', but requires BTC to reach ' + money(rule.threshold) + ' (beyond your current ' + money(ap) + ' scenario).'}
                             </dd>
                           </div>
@@ -1240,7 +1254,7 @@ export default function Page() {
                 <div>
                   <h2>{cfg.verifiedHedges ? 'Or practice with a simulated BTC contract' : 'Simulated ' + activeAsset + ' practice contracts'}</h2>
                   <p className="subtle">
-                    Use these simulated examples to learn how budget, target offset, and contract depth work—without relying on a live order book.
+                    Use these simulated examples to learn how budget, target offset, and contract depth work, without relying on a live order book.
                   </p>
                 </div>
                 <span className="status-chip sim">Simulated practice · Not a live market</span>
@@ -1294,7 +1308,7 @@ export default function Page() {
                 <details>
                   <summary className="research-summary">
                     <span>Other open Jupiter markets to explore ({researchMarkets.length})</span>
-                    <span className="research-badge">Research only — not a verified hedge</span>
+                    <span className="research-badge">Research only: not a verified hedge</span>
                   </summary>
                   <p className="subtle">
                     Real open Jupiter markets covering broader crypto or macro catalysts. Their protective relationship to your perpetual position has <strong>not</strong> been mathematically or historically verified, so EventShield does not calculate hedge coverage for them.
@@ -1321,7 +1335,7 @@ export default function Page() {
                           </summary>
                           <p className="subtle">{m.rulesPrimary ?? 'Resolution rules provided by Jupiter Prediction Markets.'}</p>
                           <p className="subtle">
-                            Research only — not a verified hedge. Market ID: <code>{m.marketId}</code>
+                            Research only: not a verified hedge. Market ID: <code>{m.marketId}</code>
                           </p>
                         </details>
                       ))}
@@ -1366,23 +1380,23 @@ export default function Page() {
                     </span>
                     <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : evidence ? 'status-chip warn' : 'status-chip sim'}>
                       {isFixture
-                        ? 'Simulated practice contract — not a live hedge'
+                        ? 'Simulated practice contract: not a live hedge'
                         : liveVerifiedSuitable
                           ? 'Verified direct hedge · Live indicative book'
                           : evidence
-                            ? 'Unsuitable — not a verified hedge'
+                            ? 'Unsuitable: not a verified hedge'
                             : 'Checking suitability & live book…'}
                     </span>
                     <span className="status-chip warn">Hypothetical outcome · Execution disabled</span>
                     {evidenceRefreshing&&<span className="status-chip sim" role="status">Updating live book…</span>}
-                    {!isFixture&&evidence&&eligible&&!fresh&&<span className="status-chip warn" role="status">Quote stale — tap Refresh</span>}
+                    {!isFixture&&evidence&&eligible&&!fresh&&<span className="status-chip warn" role="status">Quote stale: tap Refresh</span>}
                   </div>
 
                   <div className="plan-market-head">
                     <div>
                       <h2>{formatMarketHeadline(selectedMarket.title, selectedRule, activeAsset)}</h2>
                       <p className="subtle">
-                        <strong>Buy {selectedSide ?? '—'}</strong>
+                        <strong>Buy {selectedSide ?? '-'}</strong>
                         {' · '}
                         {levels[0] ? money(levels[0].ask) + ' per contract' : evidence ? 'No active ask' : 'Checking order book…'}
                         {' · '}
@@ -1448,7 +1462,7 @@ export default function Page() {
                       <div className="unsuitable-box">
                         <span className="status-chip warn">Not suitable for protection</span>
                         <h2>This contract cannot be certified as a reliable hedge right now</h2>
-                        <p>{plainSuitabilityReason(evidence, observed.error || (!fresh ? 'Indicative order book is stale—refresh to check current depth.' : undefined))}</p>
+                        <p>{plainSuitabilityReason(evidence, observed.error || (!fresh ? 'Indicative order book is stale. Refresh to check current depth.' : undefined))}</p>
                         {evidence?.result.quality.reasons.length ? (
                           <ul className="reason-list">
                             {evidence.result.quality.reasons.map(reasonText => <li key={reasonText}>{reasonText}</li>)}
@@ -1474,7 +1488,7 @@ export default function Page() {
                     <section className="card">
                       <h2>Size your protection</h2>
                       <p className="subtle">
-                        Choose how you want to think about sizing—both controls size the exact same hedge.
+                        Choose how you want to think about sizing: both controls size the exact same hedge.
                       </p>
 
                       <div className="sizing-modes" role="radiogroup" aria-label="Sizing method">
@@ -1707,10 +1721,10 @@ export default function Page() {
                     </span>
                     <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : 'status-chip warn'}>
                       {isFixture
-                        ? 'Simulated practice contract — not a live hedge'
+                        ? 'Simulated practice contract: not a live hedge'
                         : liveVerifiedSuitable
                           ? 'Verified direct hedge · Live indicative book'
-                          : 'Unsuitable — not a verified hedge'}
+                          : 'Unsuitable: not a verified hedge'}
                     </span>
                   </div>
 
@@ -1719,7 +1733,7 @@ export default function Page() {
                       <dt>Selected position &amp; scenario</dt>
                       <dd>
                         <strong>{activeQty} {activeAsset} {activeSide}</strong>
-                        <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure · If {activeAsset} {down ? 'falls' : 'rises'} to {money(ap)}: −{money(loss)} modeled loss</span>
+                        <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '-'} exposure · If {activeAsset} {down ? 'falls' : 'rises'} to {money(ap)}: −{money(loss)} modeled loss</span>
                       </dd>
                     </div>
                     <div className="receipt-item">

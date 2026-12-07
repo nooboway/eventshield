@@ -1,14 +1,14 @@
-# EventShield — Demo & Technical Walkthrough Scripts
+# EventShield: Demo & Technical Walkthrough Scripts
 
 > **Honesty rule:** Always distinguish clearly between live read-only mainnet data, hypothetical risk simulation, unsigned transaction inspection, and disabled live execution. Never claim EventShield has executed live mainnet trades.
 
 ---
 
-## Part 1 — Three-Minute Pitch Video Script (3:00)
+## Part 1: Three-Minute Pitch Video Script (3:00)
 
 ### 0:00 – 0:25 | Hook & Problem
 - **Visual:** Start screen (`https://eventshield-eta.vercel.app`) showing *"Stay in your trade. Hedge against the event, not your conviction."* and the 5-step overview.
-- **Narration:** "If you hold a BTC long on Phoenix perpetuals and worry about a sharp drop to $40,000, you usually have two bad options: close your position and give up your conviction, or sit through the drawdown unhedged. EventShield gives Solana traders a third option: evaluate whether a Jupiter prediction contract can offset part of that loss—before risking a single dollar."
+- **Narration:** "If you hold a BTC long on Phoenix perpetuals and worry about a sharp drop to $40,000, you usually have two bad options: close your position and give up your conviction, or sit through the drawdown unhedged. EventShield gives Solana traders a third option: evaluate whether a Jupiter prediction contract can offset part of that loss, before risking a single dollar."
 
 ### 0:25 – 1:15 | Beginner Guided Walkthrough (Wallet-Free, Live Prices)
 - **Visual:** Click **Try a sample trade →**. Show live Phoenix BTC midpoint loading, switch briefly to **ETH** or **SOL** to show live multi-asset risk simulation with its clear BTC-only verified-hedge notice, then switch back to **BTC** long, `0.1 BTC`, `−8%` adverse move.
@@ -16,19 +16,19 @@
 
 ### 1:15 – 2:00 | Intuitive Protection Sizing & Honest Outcomes
 - **Visual:** Click **Step 3: Explore protection →**, select a candidate contract, toggle between **"I have a protection budget."** and **"I want to cover part of my potential loss."**, move the slider, and highlight **Requested vs. Actual attainable protection**, **Unprotected vs. If prediction wins vs. If prediction does not pay**, and mobile-friendly scenario cards.
-- **Narration:** "Beginners don't think in basis points—they ask either 'How much am I willing to spend?' or 'How much of my loss do I want to cover?' EventShield sizes both ways against real order-book depth and venue minimums, showing exact hedge cost, unused budget, net payout, and what happens if the event never pays—while making clear that event payouts arrive at settlement and never prevent perp liquidation."
+- **Narration:** "Beginners don't think in basis points. They ask either 'How much am I willing to spend?' or 'How much of my loss do I want to cover?' EventShield sizes both ways against real order-book depth and venue minimums, showing exact hedge cost, unused budget, net payout, and what happens if the event never pays, while making clear that event payouts arrive at settlement and never prevent perp liquidation."
 
 ### 2:00 – 2:35 | Live Wallet Portfolio & Two-Category Discovery
-- **Visual:** Open **Discover** (showing **Verified direct BTC hedges** vs. **Research only — not a verified hedge**), then show **Portfolio** with a connected wallet displaying verified SPL/Token-2022 holdings, total priced USD value, separate Phoenix perpetuals state, and Jupiter prediction positions.
-- **Narration:** "When you connect Phantom or Solflare, EventShield reads your wallet's SOL, SPL, and Token-2022 holdings separately from Phoenix collateral and Jupiter positions—never double-counting and never fabricating prices for unpriced tokens."
+- **Visual:** Open **Discover** (showing **Verified direct BTC hedges** vs. **Research only: not a verified hedge**), then show **Portfolio** with a connected wallet displaying verified SPL/Token-2022 holdings, total priced USD value, separate Phoenix perpetuals state, and Jupiter prediction positions.
+- **Narration:** "When you connect Phantom or Solflare, EventShield reads your wallet's SOL, SPL, and Token-2022 holdings separately from Phoenix collateral and Jupiter positions, never double-counting and never fabricating prices for unpriced tokens."
 
 ### 2:35 – 3:00 | Non-Custodial Safety & Close
 - **Visual:** Briefly show **Activity** / unsigned Phoenix registration inspection and the disabled execution badge.
-- **Narration:** "Under the hood, EventShield is 100% non-custodial with full unsigned mainnet transaction simulation, Ed25519 pre-signature verification, and live execution safely gated off in this preview. Stay in your trade—hedge against the event, not your conviction."
+- **Narration:** "Under the hood, EventShield is 100% non-custodial with full unsigned mainnet transaction simulation, Ed25519 pre-signature verification, and live execution safely gated off in this preview. Stay in your trade. Hedge against the event, not your conviction."
 
 ---
 
-## Part 2 — Five-Minute Technical Walkthrough Outline (5:00)
+## Part 2: Five-Minute Technical Walkthrough Outline (5:00)
 
 1. **0:00 – 0:45 | System Architecture (Read-Only vs. Simulation vs. Unsigned Inspection)**
    - Next.js + TypeScript + `@solana/web3.js` 1.x + `@ellipsis-labs/rise` + Jupiter Prediction API.

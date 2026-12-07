@@ -1,6 +1,6 @@
 # EventShield
 
-**EventShield — Perpetual Futures & Prediction Markets Consumer Application and Emerging Trading Infrastructure on Solana**
+**EventShield: Perpetual Futures & Prediction Markets Consumer Application and Emerging Trading Infrastructure on Solana**
 
 *Stay in your trade. Hedge against the event, not your conviction.*
 
@@ -30,9 +30,9 @@ EventShield connects perpetual exposure with prediction markets that pay `$1` pe
 
 ## The Three-Stage Journey
 
-1. **Your Position** — Start without a wallet using a BTC, ETH, or SOL sample trade, inspect a public Phoenix trader address, or connect Phantom or Solflare to load real on-chain token balances and Phoenix perpetual positions.
-2. **Protection Options** — Discover live open Jupiter prediction markets aligned with your position, clearly separated into rule-matched direct BTC candidates, simulated practice contracts, and `Research only — not a verified hedge` markets.
-3. **Your Protection Plan & Summary** — Validate live Binance historical candle eligibility and indicative order-book depth, size protection smoothly by spending budget or desired loss offset, compare unprotected vs. protected outcomes, and review a complete simulation summary with a clearly labelled preview of future live execution.
+1. **Your Position:** Start without a wallet using a BTC, ETH, or SOL sample trade, inspect a public Phoenix trader address, or connect Phantom or Solflare to load real on-chain token balances and Phoenix perpetual positions.
+2. **Protection Options:** Discover live open Jupiter prediction markets aligned with your position, clearly separated into rule-matched direct BTC candidates, simulated practice contracts, and `Research only: not a verified hedge` markets.
+3. **Your Protection Plan & Summary:** Validate live Binance historical candle eligibility and indicative order-book depth, size protection smoothly by spending budget or desired loss offset, compare unprotected vs. protected outcomes, and review a complete simulation summary with a clearly labelled preview of future live execution.
 
 ## Implemented Capabilities
 

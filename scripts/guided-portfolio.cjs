@@ -64,13 +64,13 @@ const assert=require('node:assert/strict')
     eventsPayload=[market]
     await page.getByRole('button',{name:/Find protection options/}).click()
     await page.getByRole('button',{name:/Evaluate this hedge/}).first().click()
-    await page.getByText('Unsuitable — not a verified hedge').waitFor()
+    await page.getByText('Unsuitable: not a verified hedge').waitFor()
     assert.equal(await page.locator('.status-chip',{hasText:'Verified direct hedge'}).count(),0)
     await page.getByText(/qualifying price touch already occurred/i).waitFor()
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/1280-unsuitable-hedge.png',fullPage:true})
     // Returning to Stage 2 must retain the Unsuitable badge on that candidate
     await page.getByRole('button',{name:/Choose another market/}).first().click()
-    await page.getByText('Unsuitable — not a verified hedge').waitFor()
+    await page.getByText('Unsuitable: not a verified hedge').waitFor()
     await page.getByRole('button',{name:/Review why unsuitable/}).first().click()
     for(const reason of ['Observation history unknown','No positive ask','Stale or unknown book']){
       state='unknown';reasons=[reason]

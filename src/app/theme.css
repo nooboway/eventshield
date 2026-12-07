@@ -30,6 +30,61 @@ input,select{
   border-radius:8px;
   padding:9px 11px;
 }
+.input-suffix-box{
+  display:flex;
+  align-items:center;
+  width:100%;
+  color:#162925;
+  background:#fbfcfb;
+  border:1px solid #c6d4ca;
+  border-radius:8px;
+  padding:9px 11px;
+  cursor:text;
+}
+.input-suffix-box:focus-within{outline:3px solid #2b8c73;outline-offset:2px}
+.input-sizer{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  min-width:1ch;
+  max-width:calc(100% - 1.5ch);
+}
+.input-sizer-mirror{
+  font:inherit;
+  line-height:inherit;
+  visibility:hidden;
+  white-space:pre;
+  pointer-events:none;
+}
+.input-sizer input{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  font:inherit;
+  line-height:inherit;
+  margin:0;
+  padding:0;
+  border:none;
+  background:transparent;
+  color:inherit;
+  outline:none;
+  appearance:textfield;
+  -moz-appearance:textfield;
+}
+.input-sizer input:focus-visible{outline:none}
+.input-sizer input::-webkit-outer-spin-button,
+.input-sizer input::-webkit-inner-spin-button{
+  -webkit-appearance:none;
+  margin:0;
+}
+.input-suffix{
+  user-select:none;
+  pointer-events:none;
+  color:#52685f;
+  font-weight:600;
+  margin-left:1px;
+}
 input[type=range]{accent-color:#105c4c;border:none;background:transparent;padding:0;min-height:34px}
 label{display:grid;gap:5px;font-size:13px;font-weight:500;color:#3d534a}
 details{padding:10px 0}
@@ -947,11 +1002,14 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
 [data-theme="dark"] a:focus-visible,
 [data-theme="dark"] input:focus-visible,
 [data-theme="dark"] select:focus-visible{outline-color:#9945FF}
-[data-theme="dark"] input,[data-theme="dark"] select{
+[data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] .input-suffix-box{
   color:#f4f7fc;
   background:#0c1019;
   border-color:#2b354b;
 }
+[data-theme="dark"] .input-suffix-box:focus-within{outline-color:#9945FF}
+[data-theme="dark"] .input-sizer input{background:transparent;border:none;color:inherit}
+[data-theme="dark"] .input-suffix{color:#9aa9c2}
 [data-theme="dark"] input::placeholder{color:#6f7d97}
 [data-theme="dark"] input[type=range]{accent-color:#14F195}
 

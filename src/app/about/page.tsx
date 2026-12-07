@@ -56,7 +56,7 @@ export default function AboutPage(){
               Perpetual futures express directional conviction, yet traders are constantly exposed to specific shocks: sharp price drops, central bank announcements, geopolitical escalations, and regulatory headlines.
             </p>
             <p className="subtle">
-              Usually the only choices are closing the trade—giving up conviction and paying spread—or absorbing the drawdown unprotected. Prediction markets price event outcomes directly, but connecting them to a real perpetual position means untangling contract rules, historical touch status, order-book depth, and net payout math by hand.
+              Usually the only choices are closing the trade, giving up conviction and paying spread, or absorbing the drawdown unprotected. Prediction markets price event outcomes directly, but connecting them to a real perpetual position means untangling contract rules, historical touch status, order-book depth, and net payout math by hand.
             </p>
           </section>
 
@@ -66,7 +66,7 @@ export default function AboutPage(){
             <ol className="about-steps">
               <li>
                 <strong>1. Your position</strong>
-                <span>Choose a sample BTC, ETH, or SOL trade—or connect Phantom or Solflare to inspect real Phoenix positions and wallet tokens—and model an adverse move.</span>
+                <span>Choose a sample BTC, ETH, or SOL trade, or connect Phantom or Solflare to inspect real Phoenix positions and wallet tokens, and model an adverse move.</span>
               </li>
               <li>
                 <strong>2. Protection options</strong>
@@ -99,7 +99,7 @@ export default function AboutPage(){
             <div>
               <h3>Authentic read-only portfolio</h3>
               <p className="subtle">
-                Reads native SOL, SPL, and Token-2022 balances across accounts with expandable mint addresses and mint-verified valuation—honestly marking tokens without reliable quotes as unpriced and keeping wallet balances separate from Phoenix collateral.
+                Reads native SOL, SPL, and Token-2022 balances across accounts with expandable mint addresses and mint-verified valuation, honestly marking tokens without reliable quotes as unpriced and keeping wallet balances separate from Phoenix collateral.
               </p>
             </div>
             <div>
@@ -113,7 +113,7 @@ export default function AboutPage(){
 
         <section className="card">
           <small className="eyebrow">VISION &amp; HONEST BOUNDARIES</small>
-          <h2>Where EventShield is headed—and what remains planned</h2>
+          <h2>Where EventShield is headed, and what remains planned</h2>
           <p className="subtle">
             The long-term vision is broader event-driven risk management: helping perpetual traders evaluate protection not only against direct price thresholds, but also against geopolitical, macroeconomic, and regulatory catalysts backed by transparent evidence rather than hand-wavy correlations.
           </p>
@@ -131,20 +131,20 @@ export default function AboutPage(){
           <small className="eyebrow">BUILDER NOTES</small>
           <h2>What building EventShield taught me</h2>
           <p>
-            Building EventShield pushed me to treat financial honesty and usability as the same problem. Early on, it was tempting to treat a prediction market like simple downside insurance—multiply contracts by a dollar and move on. Actually modeling the risk forced me to confront every detail that matters in real markets: fixed-point math so fees and venue minimums don&apos;t silently distort small trades, historical candle checks because a touch market that already triggered yesterday cannot protect you tomorrow, and order-book depth ceilings where a user&apos;s budget simply cannot buy more liquidity.
+            Building EventShield pushed me to treat financial honesty and usability as the same problem. Early on, it was tempting to treat a prediction market like simple downside insurance: multiply contracts by a dollar and move on. Actually modeling the risk forced me to confront every detail that matters in real markets: fixed-point math so fees and venue minimums don&apos;t silently distort small trades, historical candle checks because a touch market that already triggered yesterday cannot protect you tomorrow, and order-book depth ceilings where a user&apos;s budget simply cannot buy more liquidity.
           </p>
           <p>
-            The same discipline showed up in wallet engineering. On desktop, connecting a wallet feels effortless, but testing on a real iPhone exposed how easily async calls break iOS Universal Links and how messy cross-browser callbacks get when an app opens outside the default browser. Building an encrypted initiating-browser relay—and aggregating real SPL and Token-2022 balances without fabricating prices for unverified mints—taught me how much invisible plumbing sits behind a trustworthy read-only screen.
+            The same discipline showed up in wallet engineering. On desktop, connecting a wallet feels effortless, but testing on a real iPhone exposed how easily async calls break iOS Universal Links and how messy cross-browser callbacks get when an app opens outside the default browser. Building an encrypted initiating-browser relay, and aggregating real SPL and Token-2022 balances without fabricating prices for unverified mints, taught me how much invisible plumbing sits behind a trustworthy read-only screen.
           </p>
           <p>
-            Perhaps the biggest lesson came at the very end: shipping technically sound pieces is not the same as shipping a coherent product. Our earlier six-tab layout made sense from an engineering perspective, yet it made a trader hunt across separate pages to answer three basic questions. Stepping back to collapse that complexity into one calm three-stage flow—while still showing real limitations like settlement timing versus liquidation—made EventShield feel like something a person could genuinely use.
+            Perhaps the biggest lesson came at the very end: shipping technically sound pieces is not the same as shipping a coherent product. Our earlier six-tab layout made sense from an engineering perspective, yet it made a trader hunt across separate pages to answer three basic questions. Stepping back to collapse that complexity into one calm three-stage flow, while still showing real limitations like settlement timing versus liquidation, made EventShield feel like something a person could genuinely use.
           </p>
         </section>
 
         <section className="card thanks-card">
           <h2>Thank you</h2>
           <p className="subtle">
-            A sincere thank-you to the Solana Perps &amp; Prediction Markets Hackathon organizers, reviewers, and the broader Solana developer community—especially the teams building Phoenix, Jupiter, Helius, and Solana Wallet Standard—for creating open primitives that make cross-venue tools like EventShield possible to explore.
+            A sincere thank-you to the Solana Perps &amp; Prediction Markets Hackathon organizers, reviewers, and the broader Solana developer community, especially the teams building Phoenix, Jupiter, Helius, and Solana Wallet Standard, for creating open primitives that make cross-venue tools like EventShield possible to explore.
           </p>
           <div className="btn-row">
             <Link href="/" className="primary about-btn">Launch EventShield →</Link>

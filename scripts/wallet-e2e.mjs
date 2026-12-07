@@ -94,6 +94,8 @@ async function run(){
     await mockWorkspace(jPage)
     const checkFit=async(label)=>{
       const ov=await jPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
+      const hasEmDash=await jPage.evaluate(()=>document.body.innerText.includes('\u2014'))
+      assert(!hasEmDash,'Visible em dash found on '+width+'px '+label)
       if(process.env.SCREENSHOT_DIR)await jPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-'+label.replace(/[^a-z0-9-]/gi,'-')+'.png',fullPage:true})
       assert(ov<=4,'Horizontal overflow on '+width+'px '+label+': '+ov+'px')
     }
@@ -121,6 +123,23 @@ async function run(){
     await entryField.fill('41000')
     assert(await refField.inputValue()==='45000','Editing entry price must NOT change reference price')
     await refField.fill('43200')
+    // Verify permanent non-editable "x" suffix on leverage input across 1, 5, 10, 20 & cleared state
+    const levField=jPage.getByLabel('Assumed leverage',{exact:true})
+    const levSuffix=jPage.locator('.input-suffix-box .input-suffix')
+    assert(await levSuffix.textContent()==='x','Expected fixed x suffix on leverage input')
+    for(const val of ['1','5','10','20','','10']){
+      await levField.focus()
+      await levField.fill(val)
+      assert(await levField.inputValue()===val,'Leverage input must hold only numeric value '+val)
+      assert(await levSuffix.isVisible(),'Fixed x suffix must stay visible for value "'+val+'"')
+    }
+    await checkFit('stage1-leverage-light')
+    await jPage.getByRole('button',{name:/Color theme:/}).click()
+    await jPage.getByRole('menuitemradio',{name:/Dark/}).click()
+    await checkFit('stage1-leverage-dark')
+    await jPage.getByRole('button',{name:/Color theme:/}).click()
+    await jPage.getByRole('menuitemradio',{name:/Light/}).click()
+    await levField.fill('2')
     await jPage.getByRole('button',{name:'−10%'}).click()
     await checkFit('stage1-position')
 
@@ -131,7 +150,7 @@ async function run(){
     await jPage.getByText('Suitability check runs next').waitFor({timeout:5000})
     assert(await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).count()===0,'Unchecked candidate must not display Verified direct hedge badge')
     await jPage.getByText('BTC closes at or below $40,000.00').waitFor({timeout:5000})
-    await jPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
+    await jPage.getByText('Research only: not a verified hedge').first().waitFor({timeout:5000})
     await checkFit('stage2-options')
 
     // Stage 3: Evaluate live BTC hedge -> passes suitability -> verify rapid slider interaction causes ZERO extra analysis refetches & ZERO flicker
@@ -199,7 +218,7 @@ async function run(){
     await jPage.getByRole('button',{name:/Choose another market/}).click()
     await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Practice with this contract/}).first().click()
-    await jPage.getByText('Simulated practice contract — not a live hedge').waitFor({timeout:5000})
+    await jPage.getByText('Simulated practice contract: not a live hedge').waitFor({timeout:5000})
 
     // Browser Back & Forward + in-app stage edits preserve position (0.25 BTC, −10%) and market state
     await jPage.goBack()
