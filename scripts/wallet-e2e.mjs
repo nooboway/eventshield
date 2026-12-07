@@ -20,10 +20,30 @@ async function mockWorkspace(page,solUi='0.1291',usdcUi='10.11'){
       const prices={BTC:'43200',ETH:'2550',SOL:'125'}
       return route.fulfill({contentType:'application/json',body:JSON.stringify({price:prices[asset]||'43200',at:Date.now(),asset})})
     }
-    if(view==='events')return route.fulfill({contentType:'application/json',body:JSON.stringify([
-      {marketId:'POLY-1339768',title:'↓ 40,000',status:'open',tradable:true,closeTime:String(Math.floor(Date.now()/1000)+86400*30),rulesPrimary:'This market resolves to YES if the Binance BTC/USDT price touches or falls below $40,000 between November 24, 2025, 14:00 and December 31, 2026, 23:59 in the ET timezone; otherwise it resolves to NO.'},
-      {marketId:'POLY-MACRO-1',title:'Fed cuts rates by 25 bps',status:'open',tradable:true,closeTime:String(Math.floor(Date.now()/1000)+86400*30),rulesPrimary:'Resolves to YES if the FOMC cuts the federal funds target range by 25 bps.'},
-    ])})
+    if(view==='events'){
+      const closeTime=String(Math.floor(Date.now()/1000)+86400*30)
+      return route.fulfill({contentType:'application/json',body:JSON.stringify([
+        {marketId:'POLY-1339768',title:'↓ 40,000',status:'open',tradable:true,closeTime,pricing:{buyYesPriceUsd:'180000',buyNoPriceUsd:'820000'},rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $40000; otherwise it resolves to NO.'},
+        {marketId:'POLY-MACRO-1',title:'Fed cuts rates by 25 bps',status:'open',tradable:true,closeTime,rulesPrimary:'Resolves to YES if the FOMC cuts the federal funds target range by 25 bps.'},
+      ])})
+    }
+    if(view==='analysis'){
+      const nowSec=Math.floor(Date.now()/1000)
+      const closeTime=String(nowSec+86400*30)
+      const market={marketId:'POLY-1339768',title:'↓ 40,000',status:'open',result:null,tradable:true,openTime:String(nowSec-3600),closeTime,rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $40000; otherwise it resolves to NO.'}
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({
+        market,side:'YES',ref:{price:'43200',at:Date.now()},
+        levels:[{ask:'180000',size:'1500000000'}],
+        history:{state:'no_prior_touch_verified',reason:'Verified contiguous Binance candles',cutoff:Date.now()+60000},
+        cases:[],plan:null,
+        result:{
+          suitable:true,
+          horizon:{observationStart:nowSec-3600,observationEnd:nowSec+86400*30,protectStart:nowSec,protectEnd:nowSec+86400*30,acquired:nowSec,expiry:nowSec+86400*30,hedgeExit:null,cashAvailable:null,priorTouch:'no'},
+          indicative:{asOf:nowSec},
+          quality:{eligible:true,reasons:[],basis:{reference:'Binance and Phoenix can diverge'}},
+        },
+      })})
+    }
     if(view==='balances')return route.fulfill({contentType:'application/json',body:JSON.stringify({
       address:u.searchParams.get('owner'),slot:478000001,refreshedAt:Date.now(),
       totalPricedUsdMicro:'19150000',pricedCount:2,unpricedCount:1,
@@ -64,7 +84,7 @@ async function run(){
   const browser=await chromium.launch({executablePath:CHROME_PATH,headless:true})
   try{
     // =========================================================================
-    // TEST 0: Complete Wallet-Free Beginner Journey (390px Mobile, All Tabs)
+    // TEST 0: Complete 3-Stage Wallet-Free Journey (390px Mobile & 1280px Desktop)
     // =========================================================================
     for(const width of [390,1280]){
     const journeyCtx=await browser.newContext({viewport:{width,height:844},userAgent:MOBILE_UA,isMobile:width===390,hasTouch:width===390})
@@ -74,53 +94,96 @@ async function run(){
     await mockWorkspace(jPage)
     const checkFit=async(label)=>{
       const ov=await jPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
-      if(process.env.SCREENSHOT_DIR)await jPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-'+label.replace(/[^a-z0-9-]/gi,'-')+'.png'})
-      assert(ov<=4,'Mobile horizontal overflow on '+label+': '+ov+'px')
+      if(process.env.SCREENSHOT_DIR)await jPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-'+label.replace(/[^a-z0-9-]/gi,'-')+'.png',fullPage:true})
+      assert(ov<=4,'Horizontal overflow on '+width+'px '+label+': '+ov+'px')
     }
     await jPage.goto(BASE_URL,{waitUntil:'networkidle'})
-    await jPage.getByText(/A perpetual trade gains or loses/).waitFor({timeout:5000})
-    await jPage.getByText('Read-only · Live execution disabled').waitFor({timeout:5000})
-    await checkFit('Start')
-    // Complete entire BTC sample walkthrough without connecting a wallet
-    await jPage.getByRole('button',{name:/Try a sample trade/}).click()
+    await jPage.getByRole('heading',{name:/Protect a perpetual trade/}).waitFor({timeout:5000})
+    await jPage.getByText('Read-only · Live execution disabled',{exact:true}).waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Start with a sample position/}).waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Connect wallet & load positions/}).waitFor({timeout:5000})
+    await checkFit('entry')
+
+    // Stage 1: Position & adverse scenario (wallet-free) — edit size & adverse move
+    await jPage.getByRole('button',{name:/Start with a sample position/}).click()
+    await jPage.getByRole('heading',{name:/Your position/}).waitFor({timeout:5000})
     await jPage.getByText('Simulated position').waitFor({timeout:5000})
-    await jPage.getByText('No wallet required · Execution disabled').waitFor({timeout:5000})
-    await checkFit('Sample step 1-2')
+    await jPage.getByLabel('Position size (BTC)').fill('0.25')
     await jPage.getByRole('button',{name:'−10%'}).click()
-    await jPage.getByRole('button',{name:/Step 3: Explore protection/}).click()
-    await jPage.getByText(/A prediction contract costs less than \$1/).waitFor({timeout:5000})
-    await checkFit('Sample step 3')
-    await jPage.getByRole('button',{name:/Simulated example/}).first().click()
-    await jPage.getByText('Simulated contract & depth').waitFor({timeout:5000})
-    await jPage.getByText('Indicative estimate · Not a confirmed fill').waitFor({timeout:5000})
+    await checkFit('stage1-position')
+
+    // Stage 2: Direct BTC hedge candidates must NOT claim "Verified direct hedge" before Stage 3 checks
+    await jPage.getByRole('button',{name:/Find protection options/}).click()
+    await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
+    await jPage.getByText('Direct BTC hedge candidates').waitFor({timeout:5000})
+    await jPage.getByText('Suitability check runs next').waitFor({timeout:5000})
+    assert(await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).count()===0,'Unchecked candidate must not display Verified direct hedge badge')
+    await jPage.getByText('BTC closes at or below $40,000.00').waitFor({timeout:5000})
+    await jPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
+    await checkFit('stage2-options')
+
+    // Stage 3: Evaluate live BTC hedge -> passes suitability -> displays Verified direct hedge
+    await jPage.getByRole('button',{name:/Evaluate this hedge/}).first().click()
+    await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
+    await jPage.getByText('Verified direct hedge · Live indicative book').waitFor({timeout:5000})
+    await jPage.getByText('Hypothetical outcome · Execution disabled').waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/I have a protection budget/}).click()
     await jPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
     await jPage.getByText('Requested protection').waitFor({timeout:5000})
     await jPage.getByText('Actual attainable protection').waitFor({timeout:5000})
-    await jPage.getByText('Unprotected scenario loss').waitFor({timeout:5000})
-    await jPage.getByText('If prediction wins (remaining loss)').waitFor({timeout:5000})
-    await jPage.getByText('If prediction does not pay').waitFor({timeout:5000})
-    await checkFit('Sample step 4-5')
-    // Follow next-step CTA directly into Discover (no dead ends)
-    await jPage.getByRole('button',{name:/Explore live BTC markets/}).click()
-    await jPage.getByText('Verified direct BTC hedges').waitFor({timeout:5000})
-    await jPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
-    await checkFit('Discover')
-    // Navigate to Protection, Portfolio, and Activity tabs on mobile
-    await jPage.getByRole('button',{name:/Protection/}).click()
-    await jPage.getByText('Preview only · Execution disabled').waitFor({timeout:5000})
-    await jPage.getByRole('button',{name:/Preview only · Submission disabled/}).waitFor({timeout:5000})
-    await checkFit('Protection')
-    await jPage.getByRole('button',{name:/Portfolio/}).click()
-    await jPage.getByText('Simulated exposure').first().waitFor({timeout:5000})
-    await checkFit('Portfolio')
-    await jPage.getByRole('button',{name:/Activity/}).click()
-    await jPage.getByText(/No confirmed EventShield fills/).waitFor({timeout:5000})
-    await checkFit('Activity')
+    await jPage.getByText('Loss without protection').waitFor({timeout:5000})
+    await jPage.getByText('Loss if prediction pays').waitFor({timeout:5000})
+    await jPage.getByText('Loss if prediction does not pay').waitFor({timeout:5000})
+    await jPage.getByText('Important limitations').waitFor({timeout:5000})
+    await checkFit('stage3-plan')
+
+    // Select another market (simulated practice contract) and verify back/forward state preservation
+    await jPage.getByRole('button',{name:/Choose another market/}).click()
+    await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Practice with this contract/}).first().click()
+    await jPage.getByText('Simulated practice contract — not a live hedge').waitFor({timeout:5000})
+
+    // Browser Back & Forward + in-app stage edits preserve position (0.25 BTC, −10%) and market state
+    await jPage.goBack()
+    await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Edit position/}).click()
+    await jPage.getByRole('heading',{name:/Your position/}).waitFor({timeout:5000})
+    const savedQty=await jPage.getByLabel('Position size (BTC)').inputValue()
+    assert(savedQty==='0.25','Expected position size 0.25 preserved after editing position, got '+savedQty)
+    const pressed=await jPage.getByRole('button',{name:'−10%'}).getAttribute('aria-pressed')
+    assert(pressed==='true','Expected −10% scenario state preserved')
+    await jPage.goBack()
+    await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
+    await jPage.goForward()
+    await jPage.getByRole('heading',{name:/Your position/}).waitFor({timeout:5000})
+    assert(await jPage.getByLabel('Position size (BTC)').inputValue()==='0.25','Expected 0.25 preserved after browser Forward')
+    await jPage.getByRole('button',{name:/Your protection plan/}).click()
+    await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
+
+    // Verify legacy hashes (#sample, #discover, #protection, #portfolio) redirect gracefully
+    await jPage.goto(BASE_URL+'/#sample',{waitUntil:'networkidle'})
+    await jPage.getByRole('heading',{name:/Your position/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).hash==='#position','Expected #sample -> #position, got '+jPage.url())
+    await jPage.goto(BASE_URL+'/#discover',{waitUntil:'networkidle'})
+    await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).hash==='#options','Expected #discover -> #options, got '+jPage.url())
+    // With a market already selected in session, #protection preserves #plan
+    await jPage.goto(BASE_URL+'/#protection',{waitUntil:'networkidle'})
+    await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).hash==='#plan','Expected #protection with active market -> #plan, got '+jPage.url())
+    // Fresh visit to #protection with no market selected redirects cleanly to #options
+    await jPage.goto('about:blank')
+    await jPage.goto(BASE_URL+'/#protection',{waitUntil:'networkidle'})
+    await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).hash==='#options','Expected fresh #protection without market -> #options, got '+jPage.url())
+    await jPage.goto(BASE_URL+'/#portfolio',{waitUntil:'networkidle'})
+    await jPage.getByRole('heading',{name:/Wallet, positions & activity/}).waitFor({timeout:5000})
+    assert(new URL(jPage.url()).hash==='#wallet','Expected #portfolio -> #wallet, got '+jPage.url())
+    await checkFit('wallet-secondary')
     assert(jErrors.length===0,'Beginner journey page errors: '+jErrors.join('; '))
     await journeyCtx.close()
     }
-    console.log('PASS [0/4]: Complete wallet-free beginner journey across all 6 tabs & 5 steps at 390px mobile (0 overflow, 0 errors)')
+    console.log('PASS [0/4]: Complete 3-stage journey, strict verification labels, Back/Forward persistence & legacy hash redirects at 390px & 1280px (0 overflow, 0 errors)')
 
     // =========================================================================
     // TEST 1: Desktop Wallet Standard discovery, connect, after-connect UX,
@@ -158,7 +221,7 @@ async function run(){
       window.addEventListener('wallet-standard:app-ready',e=>{e.detail.register(mockWallet)})
     },{address:desktopAddr,pubBytes:desktopPubBytes})
 
-    await desktopPage.getByRole('button',{name:'Connect Wallet'}).click()
+    await desktopPage.getByRole('button',{name:'Connect Wallet',exact:true}).click()
     await desktopPage.getByRole('dialog').waitFor()
     await desktopPage.getByRole('button',{name:/MockPhantom/}).click()
 
@@ -167,28 +230,19 @@ async function run(){
     await desktopPage.getByText('0.1291 SOL').first().waitFor({timeout:5000})
     await desktopPage.getByText('$10.11').first().waitFor({timeout:5000})
     await desktopPage.getByText('Price unavailable').waitFor({timeout:5000})
-    await desktopPage.getByRole('button',{name:/Try a sample trade/}).waitFor({timeout:5000})
+    await desktopPage.getByRole('button',{name:/Start a manual what-if position/}).waitFor({timeout:5000})
+    // Empty wallet must NEVER show hypothetical trade banner or Find protection CTA
+    assert(await desktopPage.getByRole('button',{name:/Find protection options/}).count()===0,'Empty wallet must not show hypothetical trade scenario')
     if(process.env.SCREENSHOT_DIR)for(const width of [390,1280]){
-      await desktopPage.setViewportSize({width,height:900});await desktopPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-populated.png',fullPage:true})
+      await desktopPage.setViewportSize({width,height:900})
+      const ovWallet=await desktopPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
+      assert(ovWallet<=0,'Connected wallet header overflow at '+width+'px: '+ovWallet+'px')
+      await desktopPage.screenshot({path:process.env.SCREENSHOT_DIR+'/'+width+'-empty-wallet.png',fullPage:true})
     }
-    // Verify Discover shows both Verified direct hedges and Research-only markets
-    await desktopPage.getByRole('button',{name:/Discover/}).click()
-    await desktopPage.getByText('Verified direct BTC hedges').waitFor({timeout:5000})
-    await desktopPage.getByText('Research only — not a verified hedge').first().waitFor({timeout:5000})
-    // Verify Guided Walkthrough (multi-asset ETH + BTC budget/loss-offset sizing) at 390px mobile width
-    await desktopPage.setViewportSize({width:390,height:844})
-    await desktopPage.getByRole('button',{name:/Sample/}).click()
-    await desktopPage.getByLabel('Asset').selectOption('ETH')
-    await desktopPage.getByText(/ETH risk simulation mode/).waitFor({timeout:5000})
-    await desktopPage.getByLabel('Asset').selectOption('BTC')
-    await desktopPage.getByRole('button',{name:/Step 3: Explore protection/}).click()
-    await desktopPage.getByRole('button',{name:/Simulated example/}).first().click()
-    await desktopPage.getByRole('button',{name:/I have a protection budget/}).click()
-    await desktopPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
-    await desktopPage.getByText('Actual attainable protection').waitFor({timeout:5000})
-    const overflow=await desktopPage.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)
-    assert(overflow<=4,'Mobile horizontal overflow detected: '+overflow+'px')
+    // Start manual what-if from empty wallet smoothly
     await desktopPage.setViewportSize({width:1280,height:900})
+    await desktopPage.getByRole('button',{name:/Start a manual what-if position/}).click()
+    await desktopPage.getByText('Simulated position').waitFor({timeout:5000})
 
     await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).click()
     await desktopPage.getByRole('menu').waitFor()
@@ -196,7 +250,7 @@ async function run(){
     await desktopPage.getByRole('menu').waitFor({state:'hidden'})
     await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).click()
     await desktopPage.getByRole('menuitem',{name:'Disconnect'}).click()
-    await desktopPage.getByRole('button',{name:'Connect Wallet'}).waitFor({timeout:5000})
+    await desktopPage.getByRole('button',{name:'Connect Wallet',exact:true}).waitFor({timeout:5000})
 
     const hydrationErrors=consoleErrors.filter(e=>/hydrat|mismatch/i.test(e))
     assert(hydrationErrors.length===0,'Hydration errors: '+hydrationErrors.join('; '))
@@ -216,7 +270,7 @@ async function run(){
       await route.fulfill({status:204,body:''})
     })
     await samePage.goto(BASE_URL,{waitUntil:'networkidle'})
-    await samePage.getByRole('button',{name:'Connect Wallet'}).click()
+    await samePage.getByRole('button',{name:'Connect Wallet',exact:true}).click()
     const sameLink=samePage.getByRole('link',{name:/Phantom/}).first()
     const sameHref=await sameLink.getAttribute('href')
     assert(sameHref&&sameHref.startsWith('https://phantom.com/ul/v1/connect?'),'Expected native Phantom universal-link anchor')
@@ -231,7 +285,7 @@ async function run(){
     // Disconnect cleanly
     await samePage.getByRole('button',{name:new RegExp(shortSame)}).click()
     await samePage.getByRole('menuitem',{name:'Disconnect'}).click()
-    await samePage.getByRole('button',{name:'Connect Wallet'}).waitFor({timeout:5000})
+    await samePage.getByRole('button',{name:'Connect Wallet',exact:true}).waitFor({timeout:5000})
     await sameCtx.close()
     console.log('PASS [2/4]: Mobile same-browser (default browser) Phantom connect, identity & disconnect')
 
@@ -259,7 +313,7 @@ async function run(){
       })
 
       await pageA.goto(BASE_URL,{waitUntil:'networkidle'})
-      await pageA.getByRole('button',{name:'Connect Wallet'}).click()
+      await pageA.getByRole('button',{name:'Connect Wallet',exact:true}).click()
       await pageA.getByRole('dialog').waitFor()
       const walletLink=pageA.getByRole('link',{name:new RegExp(walletName)}).first()
       const expectedPrefix=walletName==='Phantom'?'https://phantom.com/ul/v1/connect?':'https://solflare.com/ul/v1/connect?'
@@ -287,7 +341,7 @@ async function run(){
       await pageA.getByText('0.0500 SOL').first().waitFor({timeout:5000})
       await pageA.getByRole('button',{name:new RegExp(shortAddr)}).click()
       await pageA.getByRole('menuitem',{name:'Disconnect'}).click()
-      await pageA.getByRole('button',{name:'Connect Wallet'}).waitFor({timeout:5000})
+      await pageA.getByRole('button',{name:'Connect Wallet',exact:true}).waitFor({timeout:5000})
 
       // Replay rejected in Context B
       await pageB.goto(cb.redirectHref,{waitUntil:'networkidle'})
