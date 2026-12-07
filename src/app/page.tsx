@@ -6,6 +6,7 @@ const Wallet = dynamic(() => import('./wallet'), { ssr: false })
 import { useEventShieldWallet } from './wallet-provider'
 import { WalletHoldings } from './wallet-holdings'
 import { ThemeToggle } from './theme-toggle'
+import { FolderTabBg, HeroPixelClouds, PixelArrow, PixelKickerIcon } from './slopscan-chrome'
 import { Prepare } from './prepare'
 import { CollateralReview } from './collateral'
 import { WalletReceipts } from './receipts'
@@ -148,6 +149,7 @@ export default function Page() {
   const [closingInput, setClosingInput] = useState('')
   const [extremeInput, setExtremeInput] = useState('')
   const [workflow, setWorkflow] = useState('Protect Existing Position')
+  const [dossierTab, setDossierTab] = useState<'position' | 'options' | 'sizing' | 'summary'>('position')
 
   const [now] = useState(() => Math.floor(Date.now() / 1000))
   const sampleEnd = now + 7 * 86400
@@ -668,17 +670,55 @@ export default function Page() {
 
   return (
     <>
-      <header className="topbar">
+      <div className="utility-strip">
+        <div className="utility-strip-inner">
+          <span className="utility-badge">SOLANA</span>
+          <span className="utility-copy">
+            Non-custodial perpetual &amp; prediction risk workspace
+            <span className="utility-copy-muted">: live mainnet data, execution disabled</span>
+          </span>
+          <Link href="/about" className="utility-link">
+            <span>How it was built</span>
+            <PixelArrow color="#36C798" size={10} />
+          </Link>
+        </div>
+      </div>
+
+      <header className={`topbar${view === 'entry' ? ' topbar-entry' : ''}`}>
         <div className="topbar-inner">
           <a
             className="brand"
             href="#entry"
             onClick={ev => { ev.preventDefault(); go('entry') }}
           >
-            <img src="/wallet-icon.svg" alt="" />
+            <img src="/brand-mark.svg" alt="" />
             <span>EventShield</span>
           </a>
-          <span className="headerline">Perpetual downside &amp; event protection</span>
+          <nav className="topbar-nav" aria-label="Primary navigation">
+            <a
+              href="#how-it-works"
+              onClick={ev => {
+                if (view !== 'entry') {
+                  ev.preventDefault()
+                  go('entry')
+                }
+              }}
+            >
+              How it works
+            </a>
+            <a
+              href="#what-it-catches"
+              onClick={ev => {
+                if (view !== 'entry') {
+                  ev.preventDefault()
+                  go('entry')
+                }
+              }}
+            >
+              What it catches
+            </a>
+            <Link href="/about">About</Link>
+          </nav>
           <div className="header-actions">
             <ThemeToggle />
             <Wallet
@@ -690,70 +730,411 @@ export default function Page() {
         </div>
       </header>
 
-      <main className="workspace">
+      <main className={view === 'entry' ? 'ss-landing-main' : 'workspace'}>
         {/* =================================================================
-            ENTRY VIEW — Two obvious starting choices, zero tab clutter
+            ENTRY VIEW — SlopScan open pixel-cloud hero + stacked audit dossier
             ================================================================= */}
         {view === 'entry' && (
-          <section className="entry-card">
-            <div className="status-row">
-              <span className="status-chip live">Live Solana mainnet data</span>
-              <span className="status-chip warn">Read-only · Live execution disabled</span>
-            </div>
-            <h1>Protect a perpetual trade against a specific price move.</h1>
-            <p className="lead">
-              Choose a position, see what an adverse move could cost you, and evaluate Jupiter prediction markets that pay $1 per contract if that move happens, before risking funds.
-            </p>
-
-            <div className="entry-choices">
-              <div className="choice-card choice-primary">
-                <span className="choice-kicker">No wallet needed</span>
-                <h2>Try with a sample position</h2>
-                <p>Explore BTC, ETH, or SOL scenarios, inspect live Jupiter prediction markets, and compare exact hedge outcomes without connecting a wallet.</p>
-                <button type="button" className="primary" onClick={startSampleFlow}>
-                  Start with a sample position →
-                </button>
+          <div className="ss-landing">
+            <section className="ss-hero-stage">
+              <HeroPixelClouds />
+              <div className="ss-hero-inner">
+                <h1 className="ss-hero-title">
+                  <span>Protect a perpetual trade</span>
+                  <br />
+                  <span>against a specific price move</span>
+                </h1>
+                <p className="ss-hero-sub">
+                  Stay in your trade. Hedge against the event, not your conviction. Choose a position, model an adverse move, and inspect live Jupiter prediction markets that pay $1 per contract before risking funds.
+                </p>
+                <div className="ss-hero-actions ss-hero-actions-stack">
+                  <button type="button" className="ss-hero-cta" onClick={startSampleFlow}>
+                    <span className="ss-cta-tile" aria-hidden="true">
+                      <PixelArrow color="#FFFFFF" size={14} />
+                    </span>
+                    <span className="ss-cta-label">Start with a sample position</span>
+                  </button>
+                  <button type="button" className="ss-hero-sub-btn" onClick={startWalletFlow}>
+                    {owner ? 'Continue with connected wallet →' : 'Connect wallet & load positions →'}
+                  </button>
+                </div>
               </div>
 
-              <div className="choice-card">
-                <span className="choice-kicker">Phantom or Solflare · Read-only</span>
-                <h2>Use my actual position</h2>
-                <p>Connect your Solana wallet to load real Phoenix perpetual positions and read-only token holdings. Connecting never enables live trading.</p>
-                <button type="button" className="secondary-strong" onClick={startWalletFlow}>
-                  {owner ? 'Continue with connected wallet →' : 'Connect wallet & load positions →'}
-                </button>
+              {/* 4-Layer 3D Depth-Stacked Manila-Folder Filing Drawer (Exact SlopScan Architecture) */}
+              <div className="ss-dossier-wrap">
+                {/* Mobile 2x2 tab buttons (mirrors SlopScan mobile drawer switcher) */}
+                <div className="ss-mobile-tabs" role="tablist" aria-label="EventShield verification stages">
+                  {(
+                    [
+                      ['position', 'POSITION'],
+                      ['options', 'SUITABILITY'],
+                      ['sizing', 'SIZING'],
+                      ['summary', 'SUMMARY'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === id}
+                      className={`ss-mobile-tab${dossierTab === id ? ' active' : ''}`}
+                      onClick={() => setDossierTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Desktop 4-layer depth-stacked folders (translateY 0 / 28 / 56 / 84, staggered tabs 24 / 232 / 440 / 646) */}
+                <div className="ss-stack-stage">
+                  {(
+                    [
+                      { id: 'position', label: 'POSITION', left: 24 },
+                      { id: 'options', label: 'SUITABILITY', left: 232 },
+                      { id: 'sizing', label: 'SIZING', left: 440 },
+                      { id: 'summary', label: 'SUMMARY', left: 646 },
+                    ] as const
+                  ).map(folder => {
+                    const isActive = dossierTab === folder.id
+                    const backOrder = (['position', 'options', 'sizing', 'summary'] as const).filter(
+                      k => k !== dossierTab
+                    )
+                    const backIdx = backOrder.indexOf(folder.id)
+                    const ty = isActive ? 84 : backIdx * 28
+                    const z = isActive ? 10 : backIdx + 1
+                    return (
+                      <div
+                        key={folder.id}
+                        className={`ss-stack-layer${isActive ? ' active' : ''}`}
+                        style={{ transform: `translateY(${ty}px)`, zIndex: z }}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={isActive}
+                          className={`ss-folder-tab${isActive ? ' active' : ''}`}
+                          style={{ left: `${folder.left}px` }}
+                          onClick={() => setDossierTab(folder.id)}
+                        >
+                          <FolderTabBg active={isActive} />
+                          <span>{folder.label}</span>
+                        </button>
+                        <div className="ss-folder-sheet-shell">
+                          {isActive && (
+                            <div className="ss-audit-sheet">
+                              <div className="ss-audit-top">
+                                <div className="ss-report-title">
+                                  <div className="ss-report-bar">
+                                    <span>
+                                      {dossierTab === 'position'
+                                        ? 'POSITION'
+                                        : dossierTab === 'options'
+                                          ? 'SUITABILITY'
+                                          : dossierTab === 'sizing'
+                                            ? 'SIZING'
+                                            : 'SUMMARY'}
+                                    </span>
+                                    <span>CHECK</span>
+                                  </div>
+                                  <div className="ss-report-sub">
+                                    <span>SOLANA MAINNET</span>
+                                    <span>REPORT</span>
+                                  </div>
+                                </div>
+
+                                <div className="ss-score-box">
+                                  <span className="ss-score-label">EXECUTION MODE</span>
+                                  <div className="ss-score-val">
+                                    <strong>READ-ONLY</strong>
+                                    <small>/SAFE</small>
+                                  </div>
+                                  <div className="ss-score-meta">
+                                    <span>Live Solana mainnet data</span>
+                                    <span>Read-only · Live execution disabled</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="ss-audit-divider" />
+
+                              <div className="ss-audit-cols">
+                                <div className="ss-wireframe">
+                                  <div className="ss-wire-head">
+                                    <span className="ss-wire-dots" aria-hidden="true">
+                                      <i />
+                                      <i />
+                                      <i />
+                                    </span>
+                                    <span className="ss-wire-url">
+                                      {dossierTab === 'position'
+                                        ? 'phoenix / btc-perp · modeled risk'
+                                        : dossierTab === 'options'
+                                          ? 'jupiter / prediction-markets · live book'
+                                          : dossierTab === 'sizing'
+                                            ? 'eventshield / sizing · trigger vs. scenario'
+                                            : 'eventshield / summary · unsigned review'}
+                                    </span>
+                                  </div>
+
+                                  <div className="ss-wire-body">
+                                    {dossierTab === 'position' && (
+                                      <>
+                                        <div className="ss-wire-callout">
+                                          <span className="ss-pin">1</span>
+                                          <strong>0.25 BTC long · $10,800 exposure</strong>
+                                          <p>Modeled −10% drop to $38,880.00 exposes −$1,080.00 in unprotected downside.</p>
+                                        </div>
+                                        <div className="ss-wire-pills">
+                                          <span>Entry &amp; reference independent</span>
+                                          <span>Fixed-point micro-USD</span>
+                                        </div>
+                                      </>
+                                    )}
+                                    {dossierTab === 'options' && (
+                                      <>
+                                        <div className="ss-wire-callout">
+                                          <span className="ss-pin">2</span>
+                                          <strong>BTC closes at or below $40,000.00</strong>
+                                          <p>Rule-matched against Binance BTC/USDT candles and live Jupiter order-book depth.</p>
+                                        </div>
+                                        <div className="ss-wire-pills">
+                                          <span>Prior-touch check</span>
+                                          <span>Deeper-trigger warning</span>
+                                        </div>
+                                      </>
+                                    )}
+                                    {dossierTab === 'sizing' && (
+                                      <>
+                                        <div className="ss-wire-callout">
+                                          <span className="ss-pin">3</span>
+                                          <strong>Explicit loss-basis protection sizing</strong>
+                                          <p>Offset your selected scenario or the full contract trigger loss without overwriting Stage 1.</p>
+                                        </div>
+                                        <div className="ss-wire-pills">
+                                          <span>Budget or % offset</span>
+                                          <span>Order-book depth cap</span>
+                                        </div>
+                                      </>
+                                    )}
+                                    {dossierTab === 'summary' && (
+                                      <>
+                                        <div className="ss-wire-callout">
+                                          <span className="ss-pin">4</span>
+                                          <strong>Complete simulation receipt</strong>
+                                          <p>Compare loss without protection, outcome if YES pays, and worst-case cost before any transaction.</p>
+                                        </div>
+                                        <div className="ss-wire-pills">
+                                          <span>No funds spent</span>
+                                          <span>Execution disabled</span>
+                                        </div>
+                                      </>
+                                    )}
+
+                                    <div className="ss-wire-foot">
+                                      <button type="button" className="text-link" onClick={startInspectFlow}>
+                                        Or inspect a public Phoenix trader address
+                                      </button>
+                                      {owner && (
+                                        <button type="button" className="text-link" onClick={() => go('wallet')}>
+                                          View wallet holdings &amp; activity
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="ss-findings">
+                                  <div className="ss-findings-head">
+                                    <strong>04 VERIFIED CHECKS</strong>
+                                    <span>PHOENIX · JUPITER · BINANCE</span>
+                                  </div>
+                                  <div className="ss-findings-sub">
+                                    <span>SCOPE</span>
+                                    <span>FIXED-POINT · FAIL-CLOSED · NON-CUSTODIAL</span>
+                                  </div>
+                                  <ol className="ss-findings-list">
+                                    <li>
+                                      <span>01</span>
+                                      <span>Perpetual exposure &amp; adverse move modeled without floating-point drift</span>
+                                      <em>POSITION</em>
+                                    </li>
+                                    <li>
+                                      <span>02</span>
+                                      <span>Historical Binance candles block already-touched or unverified markets</span>
+                                      <em>CANDLES</em>
+                                    </li>
+                                    <li>
+                                      <span>03</span>
+                                      <span>Order-book depth, $5 venue min &amp; explicit trigger vs. scenario basis</span>
+                                      <em>SIZING</em>
+                                    </li>
+                                    <li>
+                                      <span>04</span>
+                                      <span>Settlement timing vs. Phoenix liquidation disclosed explicitly</span>
+                                      <em>SAFETY</em>
+                                    </li>
+                                  </ol>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {/* Perspective Filing-Cabinet Drawer Base (Exact SlopScan Centerpiece Finish) */}
+                <div className="ss-drawer-base" aria-hidden="true">
+                  <div className="ss-drawer-plate">EVENTSHIELD · SOLANA MAINNET</div>
+                  <div className="ss-drawer-handle" />
+                </div>
               </div>
-            </div>
+            </section>
 
-            <ol className="journey-preview" aria-label="How EventShield works">
-              <li>
-                <small>Stage 1</small>
-                <b>Your position</b>
-                <span>Select or import a trade and see your modeled loss if price moves against you.</span>
-              </li>
-              <li>
-                <small>Stage 2</small>
-                <b>Protection options</b>
-                <span>See relevant prediction markets, what must happen to pay, and whether they pass checks.</span>
-              </li>
-              <li>
-                <small>Stage 3</small>
-                <b>Your protection plan</b>
-                <span>Pick a budget or target loss offset and compare protected vs. unprotected outcomes.</span>
-              </li>
-            </ol>
+            {/* Exact SlopScan "WHAT IT CATCHES" 6-Card 3x2 Bento Grid */}
+            <section className="ss-section" id="what-it-catches">
+              <div className="ss-section-kicker">
+                <PixelKickerIcon />
+                <span>WHAT IT CATCHES</span>
+              </div>
+              <div className="ss-section-head">
+                <h2>
+                  What breaks a perpetual hedge.{' '}
+                  <span className="ss-muted-ink">Math first, then traps.</span>
+                </h2>
+                <p>
+                  EventShield flags the hidden contract details that ruin naive prediction hedges before you risk capital on Solana.
+                </p>
+              </div>
 
-            <div className="entry-foot">
-              <button type="button" className="text-link" onClick={startInspectFlow}>
-                Or inspect a public Phoenix trader address
-              </button>
-              {owner && (
-                <button type="button" className="text-link" onClick={() => go('wallet')}>
-                  View wallet holdings &amp; activity
-                </button>
-              )}
-            </div>
-          </section>
+              <div className="ss-bento-6">
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">TRIGGER GAP</span>
+                  <h3>A deeper trigger pays too late</h3>
+                  <p>A $25,000 touch contract is directionally aligned with a BTC long, yet pays $0 at a $38,880 adverse scenario.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box dashed">
+                      <span className="ss-pin">1</span>
+                      <small>SCENARIO $38,880 vs. TRIGGER $25,000</small>
+                      <strong>Conditional only: $0 at scenario</strong>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">TOUCH HISTORY</span>
+                  <h3>Already-touched markets cannot protect you</h3>
+                  <p>EventShield checks contiguous Binance BTC/USDT historical candles so expired touch conditions fail closed.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box dashed">
+                      <span className="ss-pin">2</span>
+                      <small>BINANCE OBSERVATION WINDOW</small>
+                      <strong>No prior touch verified</strong>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">LIQUIDITY</span>
+                  <h3>Order-book depth caps real coverage</h3>
+                  <p>Multiplying a mid price hides thin books. EventShield walks live asks, fees, and the $5 venue minimum.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box dashed">
+                      <span className="ss-pin">3</span>
+                      <small>LIVE JUPITER ORDER BOOK</small>
+                      <strong>Requested vs. attainable offset</strong>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">LIQUIDATION</span>
+                  <h3>Prediction contracts are not margin</h3>
+                  <p>Payouts arrive only after settlement and cannot stop an immediate Phoenix perpetual margin call or liquidation.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box">
+                      <small>RISK BOUNDARY</small>
+                      <strong>Conditional on position survival</strong>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">LOSS BASIS</span>
+                  <h3>Scenario loss and trigger loss stay separate</h3>
+                  <p>Switch explicitly between offsetting your Stage 1 scenario or the recalculated contract trigger loss.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box">
+                      <small>EXPLICIT DENOMINATOR</small>
+                      <strong>Stage 1 scenario never overwritten</strong>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="ss-bento-card">
+                  <span className="ss-bento-tag">NON-CUSTODIAL</span>
+                  <h3>Read-only wallet inspection by default</h3>
+                  <p>Connect Phantom or Solflare to inspect real Phoenix perps and SPL balances while live execution stays disabled.</p>
+                  <div className="ss-bento-mock">
+                    <div className="ss-bento-box">
+                      <small>EXECUTION SAFEGUARD</small>
+                      <strong>0 transactions signed or broadcast</strong>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            {/* Editorial SlopScan "HOW IT WORKS" Section */}
+            <section className="ss-section" id="how-it-works">
+              <div className="ss-section-kicker">
+                <PixelKickerIcon />
+                <span>HOW IT WORKS</span>
+              </div>
+              <div className="ss-section-head">
+                <h2>
+                  One position in.{' '}
+                  <span className="ss-muted-ink">One protection plan out.</span>
+                </h2>
+                <p>
+                  EventShield connects Solana perpetual exposure with Jupiter prediction markets so you see exact hedge costs, limits, and payouts before risking funds.
+                </p>
+              </div>
+
+              <ol className="ss-cards-3" aria-label="How EventShield works">
+                <li className="ss-spec-card">
+                  <span className="ss-spec-num">01</span>
+                  <h3>Your position</h3>
+                  <p>Select a BTC, ETH, or SOL trade or connect Phantom or Solflare read-only to model an adverse price move.</p>
+                  <div className="ss-mini-specimen">
+                    <span className="ss-pin">1</span>
+                    <strong>Sample, Wallet, or Trader</strong>
+                    <small>Read-only holdings separate from Phoenix collateral</small>
+                  </div>
+                </li>
+                <li className="ss-spec-card">
+                  <span className="ss-spec-num">02</span>
+                  <h3>Protection options</h3>
+                  <p>Review live rule-matched prediction markets, what must happen to pay, and whether each contract passes suitability checks.</p>
+                  <div className="ss-mini-specimen">
+                    <span className="ss-pin">2</span>
+                    <strong>Fail-closed verification</strong>
+                    <small>Binance touch history + live Jupiter order-book depth</small>
+                  </div>
+                </li>
+                <li className="ss-spec-card">
+                  <span className="ss-spec-num">03</span>
+                  <h3>Your protection plan</h3>
+                  <p>Size by budget or desired loss offset, compare scenario vs. trigger basis, and inspect protected vs. unprotected outcomes.</p>
+                  <div className="ss-mini-specimen">
+                    <span className="ss-pin">3</span>
+                    <strong>Deterministic payout math</strong>
+                    <small>Explicit liquidation and settlement boundaries</small>
+                  </div>
+                </li>
+              </ol>
+            </section>
+          </div>
         )}
 
         {/* =================================================================

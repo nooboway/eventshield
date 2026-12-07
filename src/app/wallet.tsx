@@ -5,6 +5,7 @@ import {useWallet} from '@solana/wallet-adapter-react'
 import {SolflareWalletAdapter} from '@solana/wallet-adapter-solflare'
 import {walletBrowserUrl,type WalletName} from './wallet-link'
 import {useEventShieldWallet} from './wallet-provider'
+import {PixelArrow} from './slopscan-chrome'
 
 // Official Phantom icon (brand mark)
 const PHANTOM_ICON='data:image/svg+xml;utf8,'+encodeURIComponent(
@@ -200,7 +201,10 @@ export default function Wallet({onAccount,onOpenActivity,activityOpen}:{onAccoun
       ):connecting?(
         <button type="button" onClick={handleOpenPicker}>Connecting…</button>
       ):(
-        <button type="button" onClick={handleOpenPicker}>Connect Wallet</button>
+        <button type="button" className="wallet-connect-btn" onClick={handleOpenPicker}>
+          <span>Connect Wallet</span>
+          <PixelArrow color="currentColor" size={11} />
+        </button>
       )}
 
       <dialog

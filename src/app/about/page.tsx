@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import {ThemeToggle} from '../theme-toggle'
+import {HeroPixelClouds,PixelArrow} from '../slopscan-chrome'
 
 export const metadata={
   title:'About EventShield & the Build | EventShield',
@@ -9,10 +10,24 @@ export const metadata={
 export default function AboutPage(){
   return (
     <>
-      <header className="topbar">
+      <div className="utility-strip">
+        <div className="utility-strip-inner">
+          <span className="utility-badge">SOLANA</span>
+          <span className="utility-copy">
+            Perpetual Futures &amp; Prediction Markets Hackathon
+            <span className="utility-copy-muted">: read-only demonstration</span>
+          </span>
+          <Link href="/" className="utility-link">
+            <span>Launch workspace</span>
+            <PixelArrow color="#36C798" size={10} />
+          </Link>
+        </div>
+      </div>
+
+      <header className="topbar topbar-entry">
         <div className="topbar-inner">
           <Link className="brand" href="/">
-            <img src="/wallet-icon.svg" alt=""/>
+            <img src="/brand-mark.svg" alt=""/>
             <span>EventShield</span>
           </Link>
           <span className="headerline">About EventShield &amp; the Build</span>
@@ -25,28 +40,37 @@ export default function AboutPage(){
         </div>
       </header>
 
-      <main className="workspace about-page">
-        <section className="entry-card">
-          <div className="status-row">
-            <span className="status-chip live">Solana Perps &amp; Prediction Markets Hackathon</span>
-            <span className="status-chip warn">Read-only demo · Live execution disabled</span>
-          </div>
-          <h1>Stay in your trade. Hedge against the event, not your conviction.</h1>
-          <p className="lead">
+      <section className="ss-hero-stage ss-hero-compact">
+        <HeroPixelClouds />
+        <div className="ss-hero-inner">
+          <h1 className="ss-hero-title">
+            <span>Stay in your trade.</span>
+            <br />
+            <span>Hedge against the event, not your conviction.</span>
+          </h1>
+          <p className="ss-hero-sub">
             EventShield is a non-custodial Solana risk workspace that connects perpetual positions with prediction markets so traders can model downside scenarios, check contract eligibility, and understand exact hedge costs and limits before risking funds.
           </p>
-          <div className="btn-row">
-            <Link href="/" className="primary about-btn">Try EventShield →</Link>
+          <div className="ss-hero-actions">
+            <Link href="/" className="ss-hero-cta">
+              <span className="ss-cta-tile" aria-hidden="true">
+                <PixelArrow color="#FFFFFF" size={14} />
+              </span>
+              <span className="ss-cta-label">Try EventShield</span>
+            </Link>
             <a
               href="https://github.com/nooboway/eventshield"
               target="_blank"
               rel="noreferrer"
-              className="secondary about-btn"
+              className="ss-hero-cta-secondary"
             >
               View GitHub repository
             </a>
           </div>
-        </section>
+        </div>
+      </section>
+
+      <main className="workspace about-page">
 
         <div className="about-grid">
           <section className="card">
