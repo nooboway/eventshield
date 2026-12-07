@@ -14,6 +14,7 @@ import { Chart, usd } from './chart'
 import { decimal, exposure, value, size, scenario, type Exposure, type Market } from '../risk/engine'
 import { parseRule, protectiveSide, outcome, type Horizon, type Rule } from '../risk/resolution'
 import { protectionEstimate } from '../risk/protection'
+import { budgetSliderRange, describeProtectionConstraint, formatContracts, formatUsdMicro } from '../product/protection-calculator'
 import type { analysis, SupportedAsset } from '../product/analysis'
 import type { portfolio } from '../risk/portfolio'
 import type { WalletPortfolioSnapshot } from '../product/wallet-portfolio'
@@ -457,9 +458,32 @@ export default function Page() {
     ? [{ ask: decimal(selectedSim.askStr), size: decimal(selectedSim.depthStr) }]
     : evidence?.levels.map(l => ({ ask: BigInt(l.ask), size: BigInt(l.size) })) ?? []
 
+  const lastAskRef = useRef<{ marketId: string; ask: bigint } | null>(null)
+  const [quoteChanged, setQuoteChanged] = useState(false)
+  const topAsk = levels[0]?.ask ?? null
+  useEffect(() => {
+    if (!selectedMarket || isFixture || topAsk === null) {
+      lastAskRef.current = null
+      setQuoteChanged(false)
+      return
+    }
+    const prev = lastAskRef.current
+    if (prev && prev.marketId === selectedMarket.marketId && prev.ask !== topAsk) {
+      setQuoteChanged(true)
+    } else if (!prev || prev.marketId !== selectedMarket.marketId) {
+      setQuoteChanged(false)
+    }
+    lastAskRef.current = { marketId: selectedMarket.marketId, ask: topAsk }
+  }, [selectedMarket, isFixture, topAsk])
+
   const feeBps = positive(feePct, 2) ?? 100n
   const budgetMicro = positive(budget)
+  const budgetMicroRaw = budgetMicro ?? 0n
+  const targetNumRaw = sizingMode === 'Budget'
+    ? 100
+    : Math.min(100, Math.max(0, Number.isFinite(Number(target)) ? Number(target) : 0))
   const targetBps = sizingMode === 'Budget' ? 10000n : positive(target, 2)
+  const targetBpsRaw = sizingMode === 'Budget' ? 10000n : (targetBps ?? 0n)
 
   const liveEligible = Boolean(
     !isFixture &&
@@ -518,22 +542,42 @@ export default function Page() {
   const capCost = capacity ? capacity.cost + capacity.fees : 0n
   const capNet = capacity ? capacity.contracts - capCost : 0n
   const fullTarget = capacity && loss ? size(levels, { ...capLimits, loss }) : null
-  const sliderMax = fullTarget ? Number(fullTarget.cost + fullTarget.fees) / 1e6 : 0
+  const fullTargetCostMicro = fullTarget ? fullTarget.cost + fullTarget.fees : null
+  const budgetRange = budgetSliderRange(fullTargetCostMicro, budgetMicroRaw, capCost > 0n ? capCost : null)
   const capBps = loss && loss > 0n ? capNet * 10000n / loss : 0n
 
-  const sizingReason = !plan
-    ? 'Suitability or order-book evidence pending'
-    : plan.warning
-      ? 'Venue minimum ($5) would overhedge this scenario'
-      : !plan.contracts
-        ? 'Below the $5 venue minimum order'
-        : plan.contracts === capacity?.contracts
-          ? 'Limited by visible order-book depth'
-          : plan.estimatedCoverageBps < plan.targetBps
-            ? 'Capped by your spending budget and contract increments'
-            : plan.excessNetPayout > 0n
-              ? 'Target reached to contract precision'
-              : 'Target offset attainable under displayed assumptions'
+  const desiredNetMicro = plan
+    ? plan.desiredNetPayout
+    : loss && loss > 0n && targetBpsRaw > 0n
+      ? (loss * targetBpsRaw + 9999n) / 10000n
+      : 0n
+  const outlayMicro = plan ? plan.cost + plan.fees : 0n
+  const contractsMicro = plan ? plan.contracts : 0n
+  const attainableNetMicro = contractsMicro > outlayMicro ? contractsMicro - outlayMicro : 0n
+  const calcExplanation = loss && loss > 0n && selectedSide
+    ? describeProtectionConstraint({
+      mode: sizingMode,
+      lossMicro: loss,
+      desiredNetMicro,
+      targetPct: targetNumRaw,
+      budgetMicro: budgetMicroRaw,
+      outlayMicro,
+      contractsMicro,
+      attainableNetMicro,
+      excessive: Boolean(plan?.excessive),
+      minOrderMicro: decimal('5'),
+      depthContractsMicro: capacity ? capacity.contracts : (levels.length === 0 ? 0n : null),
+      depthNetMicro: capacity ? capNet : null,
+      side: selectedSide,
+      quoteChanged,
+    })
+    : null
+  const activeSliderVal = sizingMode === 'Coverage'
+    ? targetNumRaw
+    : Math.min(Number(budgetMicroRaw) / 1e6, budgetRange.max)
+  const activeSliderPct = sizingMode === 'Coverage'
+    ? targetNumRaw
+    : (budgetRange.max > 0 ? Math.min(100, Math.max(0, (activeSliderVal / budgetRange.max) * 100)) : 0)
 
   const observationPrice = selectedRule?.kind === 'touch' ? positive(extremeInput) : exit
   const pathValid = selectedRule?.kind !== 'touch' || Boolean(observationPrice && exit && (selectedRule.down ? observationPrice <= exit : observationPrice >= exit))
@@ -1413,9 +1457,10 @@ export default function Page() {
                   </div>
 
                   {selectedRule && selectedSide && !scenarioTriggersMarket && (
-                    <div className="info-banner">
+                    <div className="info-banner" role="note">
                       <p>
-                        <strong>Scenario note:</strong> Your current adverse price ({money(ap)}) does not reach this contract&apos;s {money(selectedRule.threshold)} trigger threshold.
+                        <strong>Your modeled scenario does not reach this contract&apos;s trigger.</strong>{' '}
+                        {activeAsset} would need to {selectedRule.kind === 'touch' ? 'touch' : selectedRule.down ? 'close at or below' : 'close at or above'} {money(selectedRule.threshold)} for this contract&apos;s {selectedSide} condition to be satisfied. The protection shown is conditional on the market paying out.
                       </p>
                       <button
                         type="button"
@@ -1484,11 +1529,11 @@ export default function Page() {
                   </section>
                 ) : (
                   <>
-                    {/* Unified Stage 3 Plan Card: Sizing Controls + Instant Live Preview + Prominent Review CTA */}
+                    {/* Unified Stage 3 Protection Calculator: Mode Switch + Prominent Slider + 2x2 Summary Cards + Outcomes */}
                     <section className="card">
                       <h2>Size your protection</h2>
                       <p className="subtle">
-                        Choose how you want to think about sizing: both controls size the exact same hedge.
+                        Choose how you want to think about sizing: both modes use the exact same order-book calculation.
                       </p>
 
                       <div className="sizing-modes" role="radiogroup" aria-label="Sizing method">
@@ -1512,47 +1557,157 @@ export default function Page() {
                         </button>
                       </div>
 
-                      <div className="controls">
-                        <label>
-                          {sizingMode === 'Budget' ? 'Protection budget (USD)' : 'Maximum budget cap (USD)'}
+                      <div className="calc-panel">
+                        <div className="calc-head">
+                          <span className="calc-title">
+                            {sizingMode === 'Coverage' ? 'Desired loss offset' : 'Maximum protection budget'}
+                          </span>
+                          <strong className="calc-value" data-calc-value={sizingMode.toLowerCase()}>
+                            {sizingMode === 'Coverage' ? `${Math.round(targetNumRaw)}%` : formatUsdMicro(budgetMicroRaw)}
+                          </strong>
+                        </div>
+
+                        <div className="calc-slider-wrap">
                           <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={budget}
-                            onChange={ev => setBudget(ev.target.value)}
+                            type="range"
+                            className="calc-slider"
+                            aria-label={sizingMode === 'Coverage' ? 'Desired loss offset (%)' : 'Maximum protection budget ($)'}
+                            min={sizingMode === 'Coverage' ? 0 : budgetRange.min}
+                            max={sizingMode === 'Coverage' ? 100 : budgetRange.max}
+                            step={sizingMode === 'Coverage' ? 1 : 0.01}
+                            value={activeSliderVal}
+                            style={{ '--slider-pct': `${activeSliderPct}%` } as React.CSSProperties}
+                            onChange={ev => (sizingMode === 'Coverage' ? setTarget : setBudget)(ev.target.value)}
                           />
-                        </label>
-                        {sizingMode === 'Coverage' && (
-                          <label>
-                            Desired loss offset (%)
+                          <div className="calc-scale" aria-hidden="true">
+                            {sizingMode === 'Coverage' ? (
+                              <>
+                                <span>0%</span>
+                                <span>50%</span>
+                                <span>100%</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>$0</span>
+                                <span>${budgetRange.mid.toLocaleString('en-US')}</span>
+                                <span>${budgetRange.max.toLocaleString('en-US')}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="calc-grid" aria-label="Protection calculation summary">
+                          <div className="calc-card" data-calc="target">
+                            <span className="calc-card-label">Target net protection</span>
+                            <strong className="calc-card-val">{formatUsdMicro(desiredNetMicro)}</strong>
+                            {calcExplanation && calcExplanation.shortfallMicro > 0n && plan && plan.contracts > 0n && (
+                              <span className="calc-card-sub">
+                                Attainable: {formatUsdMicro(attainableNetMicro)} ({formatUsdMicro(calcExplanation.shortfallMicro)} shortfall)
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="calc-card" data-calc="cost">
+                            <span className="calc-card-label">Estimated cost</span>
+                            <strong className="calc-card-val">{formatUsdMicro(outlayMicro)}</strong>
+                            {plan && plan.contracts > 0n && (
+                              <span className="calc-card-sub">Includes assumed {feePct}% fee</span>
+                            )}
+                          </div>
+
+                          <div className="calc-card" data-calc="contracts">
+                            <span className="calc-card-label">Approximate {selectedSide ?? 'YES'} contracts</span>
+                            <strong className="calc-card-val">{formatContracts(contractsMicro)}</strong>
+                            {plan && plan.contracts > 0n && (
+                              <span className="calc-card-sub">
+                                {Number(plan.estimatedCoverageBps) / 100}% net offset if triggered
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="calc-card" data-calc="loss">
+                            <span className="calc-card-label">Modeled loss</span>
+                            <strong className="calc-card-val">{loss ? formatUsdMicro(loss) : '-'}</strong>
+                            <span className="calc-card-sub">
+                              {activeAsset} {activeSide} at {money(ap)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {calcExplanation && (
+                          <div className={`calc-status tone-${calcExplanation.tone}`} role="status">
+                            <span className="calc-status-dot" aria-hidden="true" />
+                            <div className="calc-status-body">
+                              <strong>{calcExplanation.title}</strong>
+                              <p>{calcExplanation.detail}</p>
+                              {calcExplanation.quoteNote && <p className="calc-quote-note">{calcExplanation.quoteNote}</p>}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="calc-secondary-row">
+                          <label className="calc-secondary-field">
+                            <span>{sizingMode === 'Coverage' ? 'Maximum budget cap (USD)' : 'Exact budget amount (USD)'}</span>
                             <input
                               type="number"
-                              min="1"
-                              max="100"
-                              step="1"
-                              value={target}
-                              onChange={ev => setTarget(ev.target.value)}
+                              min="0"
+                              step="any"
+                              value={budget}
+                              onChange={ev => setBudget(ev.target.value)}
                             />
                           </label>
-                        )}
+                          <span className="calc-secondary-hint">
+                            {sizingMode === 'Coverage'
+                              ? 'Optional spending limit. Unused budget is never spent.'
+                              : 'Maximum permitted spend. Stops once 100% target protection is reached.'}
+                          </span>
+                        </div>
                       </div>
 
-                      <label className="slider-label">
-                        {sizingMode === 'Coverage' ? 'Desired loss offset slider (%)' : 'Protection budget slider ($)'}
-                        <input
-                          type="range"
-                          disabled={sizingMode === 'Budget' && !sliderMax}
-                          min={sizingMode === 'Coverage' ? 1 : 0.01}
-                          step={sizingMode === 'Coverage' ? 1 : 0.01}
-                          max={sizingMode === 'Coverage' ? 100 : Math.max(0.01, Math.ceil(sliderMax * 100) / 100)}
-                          value={sizingMode === 'Coverage' ? target : Math.min(Number(budget) || 0, Math.ceil(sliderMax * 100) / 100)}
-                          onChange={ev => (sizingMode === 'Coverage' ? setTarget : setBudget)(ev.target.value)}
-                        />
-                      </label>
+                      {win && lose && plan && plan.contracts > 0n && (
+                        <div className="outcomes">
+                          <div className="outcome-card">
+                            <small>Loss without protection</small>
+                            <b>{money(win.perp)}</b>
+                            <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                          </div>
+                          <div className="outcome-card outcome-win">
+                            <small>Loss if prediction pays</small>
+                            <b>{money(win.combined)}</b>
+                            <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                          </div>
+                          <div className="outcome-card outcome-lose">
+                            <small>Loss if prediction does not pay</small>
+                            <b>{money(lose.combined)}</b>
+                            <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {plan?.warning && <p className="warning">{plan.warning}</p>}
+                      {plan?.highPremium && <p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
+
+                      <div className="stage-footer between plan-cta-bar">
+                        <button type="button" className="secondary" onClick={() => go('options')}>
+                          ← Compare other markets
+                        </button>
+                        <button
+                          type="button"
+                          className="primary primary-lg"
+                          disabled={!plan || !plan.contracts || plan.contracts <= 0n}
+                          onClick={() => go('summary')}
+                        >
+                          Review my protection plan →
+                        </button>
+                      </div>
 
                       <details className="subtle-details">
-                        <summary>Assumed fee &amp; horizon settings</summary>
+                        <summary>Assumed fee, order-book depth &amp; horizon settings</summary>
+                        {capacity && (
+                          <p className="subtle">
+                            {isFixture ? 'Simulated depth' : 'Visible indicative depth'}: {formatContracts(capacity.contracts)} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps) / 100}% · Venue minimum $5.00.
+                          </p>
+                        )}
                         <div className="controls">
                           <label>
                             Assumed fee (%)
@@ -1565,117 +1720,36 @@ export default function Page() {
                         </div>
                       </details>
 
-                      {win && lose && plan ? (
-                        <div className="plan-preview-block">
-                          <div className="hedge-bill">
-                            <div className="bill-top">
-                              <div>
-                                <small>Estimated protection cost (including assumed {feePct}% fee)</small>
-                                <b>{money(win.outlay)}</b>
-                              </div>
-                              <div className="bill-meta">
-                                <small>Contracts · Unused budget</small>
-                                <span>{Number(plan.contracts) / 1e6} contracts · {money(budgetMicro! - win.outlay)} unused</span>
-                              </div>
-                            </div>
-
-                            <div className="compare-pair">
-                              <div>
-                                <small>Requested protection</small>
-                                <strong>
-                                  {sizingMode === 'Coverage'
-                                    ? target + '% of ' + money(loss)
-                                    : 'Up to ' + money(budgetMicro) + ' budget'}
-                                </strong>
-                              </div>
-                              <div>
-                                <small>Actual attainable protection</small>
-                                <strong>
-                                  {Number(plan.estimatedCoverageBps) / 100}% ({money(win.hedge)} net offset)
-                                </strong>
-                              </div>
-                            </div>
-
-                            <p className="bill-reason"><strong>{sizingReason}</strong></p>
-                            {capacity && (
-                              <p>
-                                {isFixture ? 'Simulated depth' : 'Visible indicative depth'}: {Number(capacity.contracts) / 1e6} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps) / 100}% · Venue minimum $5.
-                              </p>
-                            )}
-                            {budgetMicro && budgetMicro > capCost && capacity && (
-                              <p>Your budget exceeds visible depth. Additional spending cannot be filled against these levels.</p>
-                            )}
-                          </div>
-
-                          <div className="outcomes">
-                            <div className="outcome-card">
-                              <small>Loss without protection</small>
-                              <b>{money(win.perp)}</b>
-                              <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
-                            </div>
-                            <div className="outcome-card outcome-win">
-                              <small>Loss if prediction pays</small>
-                              <b>{money(win.combined)}</b>
-                              <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
-                            </div>
-                            <div className="outcome-card outcome-lose">
-                              <small>Loss if prediction does not pay</small>
-                              <b>{money(lose.combined)}</b>
-                              <span>Perp loss plus {money(win.outlay)} hedge cost</span>
-                            </div>
-                          </div>
-
-                          {plan.warning && <p className="warning">{plan.warning}</p>}
-                          {plan.highPremium && <p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
-
-                          <div className="stage-footer between plan-cta-bar">
-                            <button type="button" className="secondary" onClick={() => go('options')}>
-                              ← Compare other markets
-                            </button>
-                            <button
-                              type="button"
-                              className="primary primary-lg"
-                              disabled={!plan.contracts || plan.contracts <= 0n}
-                              onClick={() => go('summary')}
-                            >
-                              Review my protection plan →
-                            </button>
-                          </div>
-
-                          <details className="subtle-details">
-                            <summary>Scenario chart &amp; custom closing price stress test</summary>
-                            <div className="controls">
+                      {win && lose && plan && plan.contracts > 0n && (
+                        <details className="subtle-details">
+                          <summary>Scenario chart &amp; custom closing price stress test</summary>
+                          <div className="controls">
+                            <label>
+                              Test another closing price (USD)
+                              <input type="number" min="0" step="any" value={exitPrice} onChange={ev => setClosingInput(ev.target.value)} />
+                            </label>
+                            {selectedRule?.kind === 'touch' && (
                               <label>
-                                Test another closing price (USD)
-                                <input type="number" min="0" step="any" value={exitPrice} onChange={ev => setClosingInput(ev.target.value)} />
+                                Binance window {selectedRule.down ? 'low' : 'high'} (USD)
+                                <input type="number" min="0" step="any" value={extremeInput} onChange={ev => setExtremeInput(ev.target.value)} />
                               </label>
-                              {selectedRule?.kind === 'touch' && (
-                                <label>
-                                  Binance window {selectedRule.down ? 'low' : 'high'} (USD)
-                                  <input type="number" min="0" step="any" value={extremeInput} onChange={ev => setExtremeInput(ev.target.value)} />
-                                </label>
-                              )}
-                            </div>
-                            {customRow ? (
-                              <>
-                                <p className="subtle">
-                                  At {money(exit)}, the prediction <strong>{customRow.won ? 'pays out' : 'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
-                                </p>
-                                <Chart rows={[
-                                  { name: 'Adverse · pays', perp: String(win.perp), combined: String(win.combined) },
-                                  { name: 'Adverse · no payout', perp: String(lose.perp), combined: String(lose.combined) },
-                                  { name: 'Selected close', perp: String(customRow.perp), combined: String(customRow.combined) },
-                                ]} />
-                              </>
-                            ) : (
-                              <p className="subtle">Enter a valid closing price{selectedRule?.kind === 'touch' ? ' and compatible window extreme' : ''} to plot the scenario.</p>
                             )}
-                          </details>
-                        </div>
-                      ) : (
-                        <p role="status" className="subtle">
-                          Enter a positive budget and valid offset to calculate your protection plan.
-                        </p>
+                          </div>
+                          {customRow ? (
+                            <>
+                              <p className="subtle">
+                                At {money(exit)}, the prediction <strong>{customRow.won ? 'pays out' : 'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
+                              </p>
+                              <Chart rows={[
+                                { name: 'Adverse · pays', perp: String(win.perp), combined: String(win.combined) },
+                                { name: 'Adverse · no payout', perp: String(lose.perp), combined: String(lose.combined) },
+                                { name: 'Selected close', perp: String(customRow.perp), combined: String(customRow.combined) },
+                              ]} />
+                            </>
+                          ) : (
+                            <p className="subtle">Enter a valid closing price{selectedRule?.kind === 'touch' ? ' and compatible window extreme' : ''} to plot the scenario.</p>
+                          )}
+                        </details>
                       )}
                     </section>
                   </>
@@ -1755,7 +1829,7 @@ export default function Page() {
                       <dd>
                         <strong>{Number(plan.estimatedCoverageBps) / 100}% ({money(win.hedge)} net offset)</strong>
                         <span>
-                          Requested {sizingMode === 'Coverage' ? target + '% of ' + money(loss) : 'up to ' + money(budgetMicro) + ' budget'} · {sizingReason}
+                          Requested {sizingMode === 'Coverage' ? `${Math.round(targetNumRaw)}% of ${money(loss)}` : `up to ${money(budgetMicro)} budget`}{calcExplanation ? ` · ${calcExplanation.title}` : ''}
                         </span>
                       </dd>
                     </div>

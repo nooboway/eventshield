@@ -163,22 +163,75 @@ async function run(){
     await jPage.getByText('Verified direct hedge · Live indicative book').waitFor({timeout:5000})
     await jPage.getByText('Hypothetical outcome · Execution disabled').waitFor({timeout:5000})
 
-    // Rapid budget slider stress test (10 rapid changes -> 0 network refetches, slider stays mounted, final math accurate)
+    // Stage 3: Verify 4 financial summary cards in exact order + rapid budget & percentage calculator tests
+    const cardLabels=await jPage.locator('.calc-card .calc-card-label').allTextContents()
+    assert(
+      cardLabels.length===4 &&
+      cardLabels[0]==='Target net protection' &&
+      cardLabels[1]==='Estimated cost' &&
+      cardLabels[2]==='Approximate YES contracts' &&
+      cardLabels[3]==='Modeled loss',
+      'Unexpected 4-card calculator labels/order: '+JSON.stringify(cardLabels)
+    )
+
+    // Mode A (Budget): rapid 10-step slider drag below full-protection cost ($239.98) -> 0 network refetches, 0 flicker
     await jPage.getByRole('button',{name:/I have a protection budget/}).click()
     const countBeforeSlider=analysisReqCount
-    const budgetSlider=jPage.getByLabel('Protection budget slider ($)')
+    const budgetSlider=jPage.getByLabel('Maximum protection budget ($)')
     for(const val of ['15','25','40','60','80','100','140','180','200','220']){
       await budgetSlider.fill(val)
       assert(await jPage.getByText(/Checking live order-book depth/).count()===0,'Slider must never flash loading state at budget '+val)
     }
     assert(analysisReqCount===countBeforeSlider,'Rapid slider movement triggered unexpected network requests: '+(analysisReqCount-countBeforeSlider))
-    const finalCostAt220=await jPage.locator('.bill-top b').textContent()
-    assert(finalCostAt220==='$220.00','Expected $220.00 cost at $220 budget slider, got '+finalCostAt220)
-    // Switch back to Coverage mode with $100 cap so downstream summary assertions check deterministic $100 / 41.67% values
+    assert(await jPage.locator('[data-calc="cost"] .calc-card-val').textContent()==='$220.00','Expected $220.00 cost at $220 budget slider')
+    await jPage.getByText('Budget limits protection').waitFor({timeout:5000})
+    await checkFit('stage3-budget-below')
+
+    // Mode A (Budget): increase budget ABOVE full-protection cost ($300 & $350 > $239.97) -> stops spending at $239.97 and explains why
+    await budgetSlider.fill('300')
+    assert(await jPage.locator('[data-calc="cost"] .calc-card-val').textContent()==='$239.97','Budget above full cost must not overspend beyond $239.97')
+    await jPage.getByText('Protection target reached').waitFor({timeout:5000})
+    await jPage.getByText(/remaining \$60\.03 of your budget is not needed/).waitFor({timeout:5000})
+    await checkFit('stage3-budget-above')
+    await budgetSlider.fill('350')
+    assert(await jPage.locator('[data-calc="cost"] .calc-card-val').textContent()==='$239.97','Further budget increase ($350) must still keep exact $239.97 cost')
+    await jPage.getByText(/remaining \$110\.03 of your budget is not needed/).waitFor({timeout:5000})
+
+    // Mode B (Coverage): verify 25%, 50%, 75%, 100% scale Target, Cost, and Contracts monotonically with 0 refetches
     await jPage.getByRole('button',{name:/I want to cover part of my potential loss/}).click()
+    const pctSlider=jPage.getByLabel('Desired loss offset (%)')
+    await jPage.getByLabel('Maximum budget cap (USD)').fill('300')
+    const expectedTargets={25:'$270.00',50:'$540.00',75:'$810.00',100:'$1,080.00'}
+    let prevCost=0
+    for(const pct of [25,50,75,100]){
+      await pctSlider.fill(String(pct))
+      assert(await jPage.locator('[data-calc="target"] .calc-card-val').textContent()===expectedTargets[pct],'Unexpected target at '+pct+'%')
+      const costText=await jPage.locator('[data-calc="cost"] .calc-card-val').textContent()
+      const costNum=Number(costText.replace(/[^0-9.]/g,''))
+      assert(costNum>prevCost,'Cost must increase monotonically at '+pct+'%: '+costNum+' vs '+prevCost)
+      prevCost=costNum
+      if(pct===50)await checkFit('stage3-pct-50')
+      if(pct===100){
+        await jPage.getByText('Protection target reached').waitFor({timeout:5000})
+        await checkFit('stage3-pct-100')
+        await jPage.getByRole('button',{name:/Color theme:/}).click()
+        await jPage.getByRole('menuitemradio',{name:/Dark/}).click()
+        await checkFit('stage3-pct-100-dark')
+        await jPage.getByRole('button',{name:/Color theme:/}).click()
+        await jPage.getByRole('menuitemradio',{name:/Light/}).click()
+      }
+    }
+    assert(analysisReqCount===countBeforeSlider,'Coverage slider movement triggered unexpected network requests')
+
+    // Set 50% with $100 budget cap -> verify shortfall distinction & exact $100 / 41.67% match with Summary
+    await pctSlider.fill('50')
     await jPage.getByLabel('Maximum budget cap (USD)').fill('100')
-    await jPage.getByText('Requested protection').waitFor({timeout:5000})
-    await jPage.getByText('Actual attainable protection').waitFor({timeout:5000})
+    assert(await jPage.locator('[data-calc="target"] .calc-card-val').textContent()==='$540.00','Expected $540.00 requested target')
+    await jPage.getByText('Attainable: $450.05 ($89.95 shortfall)').waitFor({timeout:5000})
+    assert(await jPage.locator('[data-calc="cost"] .calc-card-val').textContent()==='$100.00','Expected $100.00 capped cost')
+    assert(await jPage.locator('[data-calc="contracts"] .calc-card-val').textContent()==='550.05','Expected 550.05 YES contracts')
+    assert(await jPage.locator('[data-calc="loss"] .calc-card-val').textContent()==='$1,080.00','Expected $1,080.00 modeled loss')
+    await jPage.getByText('Budget limits protection').waitFor({timeout:5000})
     await jPage.getByText('Loss without protection').waitFor({timeout:5000})
     await jPage.getByText('Loss if prediction pays').waitFor({timeout:5000})
     await jPage.getByText('Loss if prediction does not pay').waitFor({timeout:5000})

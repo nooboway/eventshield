@@ -613,6 +613,194 @@ summary{cursor:pointer;font-weight:600;color:#1b473c}
 .sizing-card span{display:block;font-size:12.5px;color:#4e655c;line-height:1.4}
 .slider-label{margin-top:8px}
 
+/* Stage 3 Financial Calculator */
+.calc-panel{
+  margin:18px 0 18px;
+  padding:20px;
+  border-radius:14px;
+  border:1px solid #d9e5dd;
+  background:#f8fbf9;
+  display:grid;
+  gap:18px;
+}
+.calc-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:12px;
+}
+.calc-title{
+  font-size:15.5px;
+  font-weight:640;
+  color:#14382f;
+}
+.calc-value{
+  font-size:clamp(1.65rem,3.4vw,2.2rem);
+  font-weight:760;
+  line-height:1.1;
+  letter-spacing:-.025em;
+  color:#0e4f40;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.calc-slider-wrap{
+  display:grid;
+  gap:6px;
+}
+.calc-slider{
+  -webkit-appearance:none;
+  appearance:none;
+  width:100%;
+  height:36px;
+  margin:0;
+  padding:0;
+  border:none;
+  background:transparent;
+  cursor:pointer;
+}
+.calc-slider::-webkit-slider-runnable-track{
+  height:8px;
+  border-radius:999px;
+  background:linear-gradient(
+    to right,
+    #105c4c 0%,
+    #105c4c var(--slider-pct,0%),
+    #d4e1d9 var(--slider-pct,0%),
+    #d4e1d9 100%
+  );
+}
+.calc-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  appearance:none;
+  width:22px;
+  height:22px;
+  border-radius:999px;
+  background:#ffffff;
+  border:3px solid #105c4c;
+  box-shadow:0 2px 6px rgba(16,42,36,.22);
+  margin-top:-7px;
+  transition:transform .12s ease,box-shadow .12s ease;
+}
+.calc-slider:hover::-webkit-slider-thumb{transform:scale(1.06)}
+.calc-slider:focus-visible{outline:3px solid #2b8c73;outline-offset:4px;border-radius:8px}
+.calc-slider::-moz-range-track{
+  height:8px;
+  border-radius:999px;
+  background:#d4e1d9;
+}
+.calc-slider::-moz-range-progress{
+  height:8px;
+  border-radius:999px;
+  background:#105c4c;
+}
+.calc-slider::-moz-range-thumb{
+  width:22px;
+  height:22px;
+  border-radius:999px;
+  background:#ffffff;
+  border:3px solid #105c4c;
+  box-shadow:0 2px 6px rgba(16,42,36,.22);
+}
+.calc-scale{
+  display:flex;
+  justify-content:space-between;
+  font-size:12px;
+  font-weight:500;
+  color:#586e65;
+  font-variant-numeric:tabular-nums;
+}
+.calc-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.calc-card{
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  gap:6px;
+  padding:18px 20px;
+  border-radius:12px;
+  border:1px solid #d5e2d9;
+  background:#ffffff;
+  min-width:0;
+}
+.calc-card-label{
+  font-size:12.5px;
+  font-weight:560;
+  color:#52685f;
+  line-height:1.3;
+}
+.calc-card-val{
+  font-size:clamp(1.3rem,2.6vw,1.75rem);
+  font-weight:750;
+  line-height:1.15;
+  letter-spacing:-.02em;
+  color:#102a24;
+  font-variant-numeric:tabular-nums;
+  word-break:break-word;
+}
+.calc-card-sub{
+  font-size:12px;
+  color:#546b62;
+  line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
+.calc-status{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:12px 14px;
+  border-radius:10px;
+  border:1px solid #d6e2da;
+  background:#ffffff;
+  font-size:13.5px;
+  line-height:1.45;
+}
+.calc-status-dot{
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  margin-top:6px;
+  flex-shrink:0;
+  background:#6a7f76;
+}
+.calc-status.tone-success{background:#edf7f2;border-color:#b8ddcc}
+.calc-status.tone-success .calc-status-dot{background:#107e5d}
+.calc-status.tone-info{background:#f1f6f8;border-color:#c8dae2}
+.calc-status.tone-info .calc-status-dot{background:#2d6d86}
+.calc-status.tone-warn{background:#fdf7e7;border-color:#e9d39c}
+.calc-status.tone-warn .calc-status-dot{background:#b47616}
+.calc-status-body{min-width:0}
+.calc-status-body strong{display:block;font-size:13.5px;color:#11332a;margin-bottom:2px}
+.calc-status-body p{margin:0;font-size:13px;color:#425950}
+.calc-quote-note{margin-top:6px!important;font-weight:500;color:#2c594c!important}
+.calc-secondary-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  padding-top:12px;
+  border-top:1px solid #dde8e1;
+}
+.calc-secondary-field{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  font-size:13px;
+  font-weight:560;
+  color:#3c544b;
+}
+.calc-secondary-field input{
+  width:130px;
+  padding:7px 10px;
+}
+.calc-secondary-hint{
+  font-size:12.5px;
+  color:#586e65;
+}
+
 .hedge-bill{
   background:#143f35;
   color:#ffffff;
@@ -892,6 +1080,13 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
   .workspace{padding:16px 12px max(36px,env(safe-area-inset-bottom))}
   .card,.entry-card{padding:16px;border-radius:12px}
   .entry-choices,.journey-preview,.sizing-modes,.outcomes,.scenario-inputs,.receipt-grid,.about-grid,.about-pillars{grid-template-columns:1fr}
+  .calc-panel{padding:14px;gap:14px}
+  .calc-grid{gap:10px}
+  .calc-card{padding:13px 14px;gap:4px}
+  .calc-card-label{font-size:12px}
+  .calc-card-val{font-size:1.3rem}
+  .calc-secondary-field{width:100%;justify-content:space-between}
+  .calc-secondary-field input{width:124px}
   .stepper{gap:6px}
   .step-btn{flex-direction:column;align-items:flex-start;gap:4px;padding:9px 10px;font-size:12px}
   .position-bar{position:static;padding:12px;border-radius:10px}
@@ -921,6 +1116,10 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
   .header-actions{gap:4px}
   .header-link{padding:6px 7px;font-size:11.5px}
   .wallet>button{padding:6px 8px;font-size:11.5px}
+}
+
+@media(max-width:320px){
+  .calc-grid{grid-template-columns:1fr}
 }
 
 /* ==========================================================================
@@ -1226,6 +1425,69 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
 [data-theme="dark"] .market-facts{background:#0f131e}
 [data-theme="dark"] .market-facts dt{color:#9aa9c4}
 [data-theme="dark"] .market-facts dd{color:#e2eaf6}
+
+/* Stage 3 Financial Calculator (Dark Mode) */
+[data-theme="dark"] .calc-panel{
+  background:#0d111c;
+  border-color:#232d45;
+}
+[data-theme="dark"] .calc-title{color:#dfe8f6}
+[data-theme="dark"] .calc-value{color:#14F195}
+[data-theme="dark"] .calc-slider::-webkit-slider-runnable-track{
+  background:linear-gradient(
+    to right,
+    #9945FF 0%,
+    #14F195 var(--slider-pct,0%),
+    #232d44 var(--slider-pct,0%),
+    #232d44 100%
+  );
+}
+[data-theme="dark"] .calc-slider::-webkit-slider-thumb{
+  background:#0b0f18;
+  border:3px solid #14F195;
+  box-shadow:0 0 0 3px rgba(20,241,149,.18),0 2px 8px rgba(0,0,0,.55);
+}
+[data-theme="dark"] .calc-slider:focus-visible{outline-color:#9945FF}
+[data-theme="dark"] .calc-slider::-moz-range-track{background:#232d44}
+[data-theme="dark"] .calc-slider::-moz-range-progress{background:linear-gradient(to right,#9945FF,#14F195)}
+[data-theme="dark"] .calc-slider::-moz-range-thumb{
+  background:#0b0f18;
+  border:3px solid #14F195;
+  box-shadow:0 0 0 3px rgba(20,241,149,.18),0 2px 8px rgba(0,0,0,.55);
+}
+[data-theme="dark"] .calc-scale{color:#8f9fb9}
+[data-theme="dark"] .calc-card{
+  background:#151b2a;
+  border-color:#26314a;
+}
+[data-theme="dark"] .calc-card-label{color:#9aa9c2}
+[data-theme="dark"] .calc-card-val{color:#f6f8fc}
+[data-theme="dark"] .calc-card-sub{color:#91a2bd}
+[data-theme="dark"] .calc-status{
+  background:#131826;
+  border-color:#26314a;
+}
+[data-theme="dark"] .calc-status.tone-success{
+  background:rgba(20,241,149,.07);
+  border-color:rgba(20,241,149,.28);
+}
+[data-theme="dark"] .calc-status.tone-success .calc-status-dot{background:#14F195}
+[data-theme="dark"] .calc-status.tone-info{
+  background:rgba(153,69,255,.09);
+  border-color:rgba(153,69,255,.32);
+}
+[data-theme="dark"] .calc-status.tone-info .calc-status-dot{background:#b87cff}
+[data-theme="dark"] .calc-status.tone-warn{
+  background:rgba(251,191,36,.09);
+  border-color:rgba(251,191,36,.32);
+}
+[data-theme="dark"] .calc-status.tone-warn .calc-status-dot{background:#fbbf24}
+[data-theme="dark"] .calc-status-body strong{color:#f3f6fc}
+[data-theme="dark"] .calc-status-body p{color:#b3c0d6}
+[data-theme="dark"] .calc-quote-note{color:#14F195!important}
+[data-theme="dark"] .calc-secondary-row{border-top-color:#222c42}
+[data-theme="dark"] .calc-secondary-field{color:#c4d0e4}
+[data-theme="dark"] .calc-secondary-hint{color:#8f9fb9}
 
 /* Outcomes, Summary Receipt, Future Preview & About */
 [data-theme="dark"] .outcome-card{
