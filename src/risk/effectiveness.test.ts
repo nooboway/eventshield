@@ -419,4 +419,96 @@ describe('adversarial hedge effectiveness and liquidation-risk invariants', () =
     expect(eff10x.liquidation.status).toBe('simulated_precedes_trigger')
     expect(eff10x.classification).toBe('unsuitable_liquidation')
   })
+
+  it('Phase 4 Reference Case: 0.1 BTC long at $47,318 (2x), scenario $42,586.20 ($473.18 loss) vs POLY-1343219 $20,000 trigger ($2,731.80 loss) with live 525-contract book', () => {
+    const refPos: Exposure = {
+      asset: 'BTC',
+      lots: decimal('0.1', 4),
+      exponent: 4,
+      entry: decimal('47318'),
+      reference: decimal('47318'),
+      liquidation: null,
+    }
+    const rule20k = parseRule({
+      ...poly701504,
+      marketId: 'POLY-1343219',
+      title: '↓ 20,000',
+    })!
+    // Exact observed live POLY-1343219 order book (525.00 contracts total)
+    const live20kLevels = [
+      { ask: 38000n, size: 5_000_000n },
+      { ask: 39000n, size: 105_000_000n },
+      { ask: 40000n, size: 250_000_000n },
+      { ask: 45000n, size: 110_000_000n },
+      { ask: 46000n, size: 55_000_000n },
+    ]
+    const scenarioPrice = decimal('42586.20')
+    const scenarioLoss = decimal('473.18')
+    const triggerLoss = decimal('2731.80')
+    const simEquity2x = decimal('2365.90') // $4,731.80 / 2x
+
+    // Basis A: 100% of selected scenario loss ($473.18) with $100 budget
+    const planScenario = size(live20kLevels, {
+      budget: decimal('100'),
+      targetBps: 10000n,
+      loss: scenarioLoss,
+      minOrder: decimal('5'),
+      maxOrder: null,
+      feeBps: 100n,
+    })
+    const effScenario = evaluateHedgeEffectiveness({
+      position: refPos,
+      rule: rule20k,
+      side: 'YES',
+      adversePrice: scenarioPrice,
+      plan: planScenario,
+      priorTouch: 'no',
+      baseEligible: true,
+      liquidation: {
+        mode: 'simulated',
+        liquidationPrice: null,
+        simulatedEquityMicro: simEquity2x,
+        simulatedMaintenanceBps: 250n,
+      },
+    })
+
+    // Exact modeled liquidation boundary for 2x ($2,365.90 margin, 2.5% MM): ~$24,265.64 > $20,000 trigger!
+    expect(effScenario.liquidation.status).toBe('simulated_precedes_trigger')
+    expect(Number(effScenario.liquidation.boundaryPrice) / 1e6).toBeCloseTo(24265.64, 1)
+    expect(effScenario.classification).toBe('unsuitable_liquidation')
+    expect(effScenario.scenarioPerpLoss).toBe(473_180_000n)
+    expect(effScenario.triggerPerpLoss).toBe(2_731_800_000n)
+    expect(effScenario.scenarioRealizedCoverageBps).toBe(0n) // 0% if BTC stops at $42,586.20
+
+    // Basis B: 100% of theoretical trigger loss ($2,731.80) against live 525-contract book
+    const planTriggerLive = size(live20kLevels, {
+      budget: decimal('500'),
+      targetBps: 10000n,
+      loss: triggerLoss,
+      minOrder: decimal('5'),
+      maxOrder: null,
+      feeBps: 100n,
+    })
+    // Observed live depth caps at all 525.00 YES contracts -> $503.02 attainable net (18.41% of $2,731.80, NOT 100%!)
+    expect(planTriggerLive.contracts).toBe(525_000_000n)
+    expect(planTriggerLive.estimatedCoverageBps).toBeLessThan(1900n) // ~18.41%
+    const effTrigger = evaluateHedgeEffectiveness({
+      position: refPos,
+      rule: rule20k,
+      side: 'YES',
+      adversePrice: scenarioPrice,
+      plan: planTriggerLive,
+      priorTouch: 'no',
+      baseEligible: true,
+      liquidation: {
+        mode: 'simulated',
+        liquidationPrice: null,
+        simulatedEquityMicro: simEquity2x,
+        simulatedMaintenanceBps: 250n,
+      },
+    })
+    expect(effTrigger.classification).toBe('unsuitable_liquidation')
+    expect(effTrigger.isVerifiedScenarioHedge).toBe(false)
+    expect(effTrigger.triggerOutcomeIfPays).toBeLessThan(-2_200_000_000n) // ~$2,228.78 remaining loss even if it survives & pays
+  })
 })

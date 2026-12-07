@@ -15,7 +15,7 @@ import { decimal, exposure, value, size, scenario, type Exposure, type Market } 
 import { parseRule, protectiveSide, outcome, type Horizon, type Rule } from '../risk/resolution'
 import { protectionEstimate } from '../risk/protection'
 import { evaluateHedgeEffectiveness, type LiquidationContext } from '../risk/effectiveness'
-import { budgetSliderRange, describeProtectionConstraint, formatContracts, formatUsdMicro } from '../product/protection-calculator'
+import { budgetSliderRange, describeProtectionConstraint, formatContracts, formatUsdMicro, type LossBasis } from '../product/protection-calculator'
 import type { analysis, SupportedAsset } from '../product/analysis'
 import type { portfolio } from '../risk/portfolio'
 import type { WalletPortfolioSnapshot } from '../product/wallet-portfolio'
@@ -140,6 +140,7 @@ export default function Page() {
 
   // Stage 3: Protection sizing & stress-test state
   const [sizingMode, setSizingMode] = useState<'Coverage' | 'Budget'>('Coverage')
+  const [lossBasis, setLossBasis] = useState<LossBasis>('scenario')
   const [target, setTarget] = useState('50')
   const [budget, setBudget] = useState('100')
   const [days, setDays] = useState('1')
@@ -506,7 +507,18 @@ export default function Page() {
     (evidenceReceivedAt === 0 || Date.now() - evidenceReceivedAt <= 90_000)
   )
 
-  const estResult = exposureInput && selectedMarket && loss && loss > 0n && selectedSide && eligible && fresh && budgetMicro && targetBps && targetBps <= 10000n
+  const triggerLoss = useMemo(() => {
+    if (!exposureInput || !selectedRule) return null
+    const delta = value(exposureInput, selectedRule.threshold - exposureInput.reference)
+    return delta < 0n ? -delta : null
+  }, [exposureInput, selectedRule])
+
+  const showLossBasisSelector = Boolean(selectedRule && ap && loss && loss > 0n && triggerLoss && triggerLoss > 0n && selectedRule.threshold !== ap)
+  const effectiveLossBasis: LossBasis = showLossBasisSelector ? lossBasis : 'scenario'
+  const sizingLoss = effectiveLossBasis === 'trigger' && triggerLoss ? triggerLoss : loss
+  const sizingBasisPrice = effectiveLossBasis === 'trigger' && selectedRule ? selectedRule.threshold : ap
+
+  const estResult = exposureInput && selectedMarket && sizingLoss && sizingLoss > 0n && selectedSide && eligible && fresh && budgetMicro && targetBps && targetBps <= 10000n
     ? protectionEstimate({
       market: isFixture ? selectedMarket : evidence!.market,
       position: exposureInput,
@@ -514,7 +526,7 @@ export default function Page() {
       now: isFixture ? now : evidence!.result.horizon.acquired,
       horizon: isFixture ? simHorizon : evidence!.result.horizon,
       book: { kind: 'indicative', asOf: isFixture ? now : asOf, levels },
-      limits: { budget: budgetMicro, targetBps, loss, minOrder: decimal('5'), maxOrder: null, feeBps },
+      limits: { budget: budgetMicro, targetBps, loss: sizingLoss, minOrder: decimal('5'), maxOrder: null, feeBps },
     })
     : null
   const plan = estResult && 'value' in estResult.indicative ? estResult.indicative.value : null
@@ -577,26 +589,28 @@ export default function Page() {
 
   const depth = levels.reduce((sum, l) => sum + (l.size / 10000n) * 10000n, 0n)
   const capLimits = { budget: depth * 2n, loss: depth, targetBps: 10000n, minOrder: decimal('5'), maxOrder: null, feeBps }
-  const capacity = depth > 0n && loss && loss > 0n && eligible && fresh ? size(levels, capLimits) : null
+  const capacity = depth > 0n && sizingLoss && sizingLoss > 0n && eligible && fresh ? size(levels, capLimits) : null
   const capCost = capacity ? capacity.cost + capacity.fees : 0n
   const capNet = capacity ? capacity.contracts - capCost : 0n
-  const fullTarget = capacity && loss ? size(levels, { ...capLimits, loss }) : null
+  const fullTarget = capacity && sizingLoss ? size(levels, { ...capLimits, loss: sizingLoss }) : null
   const fullTargetCostMicro = fullTarget ? fullTarget.cost + fullTarget.fees : null
   const budgetRange = budgetSliderRange(fullTargetCostMicro, budgetMicroRaw, capCost > 0n ? capCost : null)
-  const capBps = loss && loss > 0n ? capNet * 10000n / loss : 0n
+  const capBps = sizingLoss && sizingLoss > 0n ? capNet * 10000n / sizingLoss : 0n
 
   const desiredNetMicro = plan
     ? plan.desiredNetPayout
-    : loss && loss > 0n && targetBpsRaw > 0n
-      ? (loss * targetBpsRaw + 9999n) / 10000n
+    : sizingLoss && sizingLoss > 0n && targetBpsRaw > 0n
+      ? (sizingLoss * targetBpsRaw + 9999n) / 10000n
       : 0n
   const outlayMicro = plan ? plan.cost + plan.fees : 0n
   const contractsMicro = plan ? plan.contracts : 0n
   const attainableNetMicro = contractsMicro > outlayMicro ? contractsMicro - outlayMicro : 0n
-  const calcExplanation = loss && loss > 0n && selectedSide
+  const calcExplanation = sizingLoss && sizingLoss > 0n && selectedSide
     ? describeProtectionConstraint({
       mode: sizingMode,
-      lossMicro: loss,
+      lossBasis: effectiveLossBasis,
+      classification: effectiveness?.classification,
+      lossMicro: sizingLoss,
       desiredNetMicro,
       targetPct: targetNumRaw,
       budgetMicro: budgetMicroRaw,
@@ -646,6 +660,7 @@ export default function Page() {
 
   function openPlanFor(id: string) {
     setMarketId(id)
+    setLossBasis('scenario')
     setClosingInput('')
     setExtremeInput('')
     go('plan')
@@ -1581,6 +1596,47 @@ export default function Page() {
                         Choose how you want to think about sizing: both modes use the exact same order-book calculation.
                       </p>
 
+                      {showLossBasisSelector && selectedRule && triggerLoss && loss && ap && (
+                        <div className="basis-section">
+                          <h3 className="basis-heading">What loss do you want to offset?</h3>
+                          <p className="subtle">
+                            Your selected scenario ({money(ap)}) and this contract&apos;s trigger ({money(selectedRule.threshold)}) produce different modeled losses. Switching here changes sizing without overwriting your Stage 1 scenario.
+                          </p>
+                          <div className="sizing-modes" role="radiogroup" aria-label="What loss do you want to offset">
+                            <button
+                              type="button"
+                              className={effectiveLossBasis === 'scenario' ? 'sizing-card active' : 'sizing-card'}
+                              aria-pressed={effectiveLossBasis === 'scenario'}
+                              onClick={() => setLossBasis('scenario')}
+                            >
+                              <strong>My selected adverse scenario</strong>
+                              <b className="basis-figure">{money(loss)} modeled loss at {money(ap)}</b>
+                              <span>
+                                {scenarioTriggersMarket
+                                  ? `This contract's condition can pay at ${money(ap)}, subject to resolution and settlement.`
+                                  : `Does not trigger at ${money(ap)} (requires ${money(selectedRule.threshold)}). This contract cannot effectively hedge this scenario alone.`}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className={effectiveLossBasis === 'trigger' ? 'sizing-card active' : 'sizing-card'}
+                              aria-pressed={effectiveLossBasis === 'trigger'}
+                              onClick={() => setLossBasis('trigger')}
+                            >
+                              <strong>The prediction contract&apos;s trigger</strong>
+                              <b className="basis-figure">{money(triggerLoss)} theoretical loss at {money(selectedRule.threshold)}</b>
+                              <span>
+                                {effectiveness?.liquidation.status === 'precedes_trigger' || effectiveness?.liquidation.status === 'simulated_precedes_trigger'
+                                  ? `Position may be liquidated before ${money(selectedRule.threshold)}${effectiveness.liquidation.boundaryPrice ? ` (modeled boundary ~${money(effectiveness.liquidation.boundaryPrice)})` : ''}. Theoretical outcomes are conditional on position survival.`
+                                  : effectiveness?.liquidation.status === 'unknown' || effectiveness?.liquidation.status === 'cross_margin_uncertain'
+                                    ? `Liquidation risk unknown before ${money(selectedRule.threshold)}. Theoretical outcomes are conditional on position survival.`
+                                    : `Explore 25%, 50%, 75%, or 100% coverage of this recalculated loss, conditional on position survival and settlement.`}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="sizing-modes" role="radiogroup" aria-label="Sizing method">
                         <button
                           type="button"
@@ -1598,7 +1654,7 @@ export default function Page() {
                           onClick={() => setSizingMode('Coverage')}
                         >
                           <strong>I want to cover part of my potential loss</strong>
-                          <span>Pick what % of your −{money(loss)} modeled loss you want offset.</span>
+                          <span>Pick what % of your −{money(sizingLoss)} {effectiveLossBasis === 'trigger' ? 'theoretical trigger' : 'modeled'} loss you want offset.</span>
                         </button>
                       </div>
 
@@ -1665,18 +1721,20 @@ export default function Page() {
                             <strong className="calc-card-val">{formatContracts(contractsMicro)}</strong>
                             {plan && plan.contracts > 0n && (
                               <span className="calc-card-sub">
-                                {effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
-                                  ? `${Number(effectiveness.triggerCoverageBps) / 100}% of loss at ${money(effectiveness.triggerPrice)} trigger (0% at ${money(ap)})`
-                                  : `${Number(plan.estimatedCoverageBps) / 100}% at ${money(ap)} (conditional on settlement)`}
+                                {effectiveLossBasis === 'trigger'
+                                  ? `${Number(plan.estimatedCoverageBps) / 100}% of ${money(triggerLoss)} trigger loss (conditional on survival)`
+                                  : effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
+                                    ? `${Number(effectiveness.triggerCoverageBps) / 100}% of loss at ${money(effectiveness.triggerPrice)} trigger (0% at ${money(ap)})`
+                                    : `${Number(plan.estimatedCoverageBps) / 100}% at ${money(ap)} (conditional on settlement)`}
                               </span>
                             )}
                           </div>
 
                           <div className="calc-card" data-calc="loss">
                             <span className="calc-card-label">Modeled loss</span>
-                            <strong className="calc-card-val">{loss ? formatUsdMicro(loss) : '-'}</strong>
+                            <strong className="calc-card-val">{sizingLoss ? formatUsdMicro(sizingLoss) : '-'}</strong>
                             <span className="calc-card-sub">
-                              {activeAsset} {activeSide} at {money(ap)}
+                              {activeAsset} {activeSide} at {money(sizingBasisPrice)}{effectiveLossBasis === 'trigger' ? ' · Theoretical trigger' : ''}
                             </span>
                           </div>
                         </div>
@@ -1734,7 +1792,12 @@ export default function Page() {
                             </div>
 
                             <div className="dual-col dual-col-trigger">
-                              <small className="eyebrow">AT CONTRACT TRIGGER ({money(effectiveness.triggerPrice)})</small>
+                              <small className="eyebrow">
+                                AT CONTRACT TRIGGER ({money(effectiveness.triggerPrice)}
+                                {effectiveness.liquidation.status === 'precedes_trigger' || effectiveness.liquidation.status === 'simulated_precedes_trigger'
+                                  ? ' · CONDITIONAL ON SURVIVAL'
+                                  : ''})
+                              </small>
                               <div className="dual-row">
                                 <span>Recalculated perpetual loss</span>
                                 <strong>−{money(effectiveness.triggerPerpLoss)}</strong>
@@ -1752,7 +1815,9 @@ export default function Page() {
                                 <strong>{money(effectiveness.triggerOutcomeIfPays)}</strong>
                               </div>
                               <p className="subtle">
-                                A {Number(plan.estimatedCoverageBps) / 100}% offset of your {money(effectiveness.scenarioPrice)} loss covers only <strong>{Number(effectiveness.triggerCoverageBps) / 100}%</strong> of your {money(effectiveness.triggerPerpLoss)} loss at {money(effectiveness.triggerPrice)}.
+                                {effectiveLossBasis === 'trigger'
+                                  ? `Sizing against the ${money(effectiveness.triggerPerpLoss)} theoretical trigger loss yields ${Number(effectiveness.triggerCoverageBps) / 100}% conditional coverage (${money(effectiveness.triggerOutcomeIfPays)} remaining exposure if the position survives to ${money(effectiveness.triggerPrice)}).`
+                                  : `A ${Number(plan.estimatedCoverageBps) / 100}% offset of your ${money(effectiveness.scenarioPrice)} loss covers only ${Number(effectiveness.triggerCoverageBps) / 100}% of your ${money(effectiveness.triggerPerpLoss)} loss at ${money(effectiveness.triggerPrice)}.`}
                               </p>
                             </div>
                           </div>
@@ -1927,12 +1992,14 @@ export default function Page() {
                       <dt>Requested vs. attainable offset</dt>
                       <dd>
                         <strong>
-                          {effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
-                            ? `${Number(effectiveness.triggerCoverageBps) / 100}% at ${money(effectiveness.triggerPrice)} trigger (${money(win.hedge)} net payout)`
-                            : `${Number(plan.estimatedCoverageBps) / 100}% (${money(win.hedge)} net offset)`}
+                          {effectiveLossBasis === 'trigger'
+                            ? `${Number(plan.estimatedCoverageBps) / 100}% of ${money(triggerLoss)} trigger loss (${money(win.hedge)} net payout)`
+                            : effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
+                              ? `${Number(effectiveness.triggerCoverageBps) / 100}% at ${money(effectiveness.triggerPrice)} trigger (${money(win.hedge)} net payout)`
+                              : `${Number(plan.estimatedCoverageBps) / 100}% (${money(win.hedge)} net offset)`}
                         </strong>
                         <span>
-                          Requested {sizingMode === 'Coverage' ? `${Math.round(targetNumRaw)}% of ${money(loss)}` : `up to ${money(budgetMicro)} budget`}{calcExplanation ? ` · ${calcExplanation.title}` : ''}
+                          Basis: {effectiveLossBasis === 'trigger' ? `Contract trigger (${money(selectedRule?.threshold ?? null)})` : `Selected scenario (${money(ap)})`} · Requested {sizingMode === 'Coverage' ? `${Math.round(targetNumRaw)}% of ${money(sizingLoss)}` : `up to ${money(budgetMicro)} budget`}{calcExplanation ? ` · ${calcExplanation.title}` : ''}
                         </span>
                       </dd>
                     </div>

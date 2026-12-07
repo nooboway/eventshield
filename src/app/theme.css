@@ -610,7 +610,10 @@ summary{cursor:pointer;font-weight:600;color:#1b473c}
   box-shadow:0 0 0 2px rgba(16,92,76,.16);
 }
 .sizing-card strong{display:block;font-size:14.5px;color:#11392f;margin-bottom:4px}
+.sizing-card .basis-figure{display:block;font-size:13.5px;font-weight:700;color:#0e5745;margin-bottom:4px;font-variant-numeric:tabular-nums}
 .sizing-card span{display:block;font-size:12.5px;color:#4e655c;line-height:1.4}
+.basis-section{margin:14px 0 6px;padding-bottom:10px;border-bottom:1px solid #e1ebe4}
+.basis-heading{margin:0 0 4px;font-size:15px;font-weight:660;color:#11352b}
 .slider-label{margin-top:8px}
 
 /* Stage 3 Financial Calculator */
@@ -1476,6 +1479,9 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
 }
 [data-theme="dark"] .pos-select-card strong,
 [data-theme="dark"] .sizing-card strong{color:#f5f8fd}
+[data-theme="dark"] .sizing-card .basis-figure{color:#14F195}
+[data-theme="dark"] .basis-section{border-bottom-color:#222c42}
+[data-theme="dark"] .basis-heading{color:#f2f6fc}
 [data-theme="dark"] .pos-select-card span,
 [data-theme="dark"] .sizing-card span{color:#a8b5cb}
 [data-theme="dark"] .market-price b{color:#14F195}

@@ -187,4 +187,84 @@ describe('protection calculator constraint explanations and sizing consistency',
     expect(formatContracts(decimal('61.11'))).toBe('61.11')
     expect(formatUsdMicro(decimal('46.42'))).toBe('$46.42')
   })
+
+  it('never displays unqualified green Protection target reached for unsuitable, liquidation-risky, or untriggered contracts', () => {
+    const loss = decimal('473.18')
+    const budget = decimal('100')
+    const live20kLevels = [
+      { ask: 38000n, size: 5_000_000n },
+      { ask: 39000n, size: 105_000_000n },
+      { ask: 40000n, size: 250_000_000n },
+      { ask: 45000n, size: 110_000_000n },
+      { ask: 46000n, size: 55_000_000n },
+    ]
+    const plan = size(live20kLevels, { budget, targetBps: 10000n, loss, minOrder, maxOrder: null, feeBps })
+    const outlay = plan.cost + plan.fees
+    const attainable = plan.contracts - outlay
+
+    const liqRes = describeProtectionConstraint({
+      mode: 'Coverage',
+      lossBasis: 'scenario',
+      classification: 'unsuitable_liquidation',
+      lossMicro: loss,
+      desiredNetMicro: plan.desiredNetPayout,
+      targetPct: 100,
+      budgetMicro: budget,
+      outlayMicro: outlay,
+      contractsMicro: plan.contracts,
+      attainableNetMicro: attainable,
+      excessive: plan.excessive,
+      minOrderMicro: minOrder,
+      depthContractsMicro: 525_000_000n,
+      depthNetMicro: 503_017_350n,
+      side: 'YES',
+      quoteChanged: false,
+    })
+    expect(liqRes.kind).toBe('conditional_target_reached')
+    expect(liqRes.tone).toBe('warn')
+    expect(liqRes.title).toContain('Conditional calculation only')
+    expect(liqRes.title).not.toBe('Protection target reached')
+
+    const delayedScenario = describeProtectionConstraint({
+      mode: 'Coverage',
+      lossBasis: 'scenario',
+      classification: 'extreme_move_delayed',
+      lossMicro: loss,
+      desiredNetMicro: plan.desiredNetPayout,
+      targetPct: 100,
+      budgetMicro: budget,
+      outlayMicro: outlay,
+      contractsMicro: plan.contracts,
+      attainableNetMicro: attainable,
+      excessive: plan.excessive,
+      minOrderMicro: minOrder,
+      depthContractsMicro: 525_000_000n,
+      depthNetMicro: 503_017_350n,
+      side: 'YES',
+      quoteChanged: false,
+    })
+    expect(delayedScenario.tone).toBe('warn')
+    expect(delayedScenario.title).toContain('does not trigger at your scenario')
+
+    const unknownLiq = describeProtectionConstraint({
+      mode: 'Coverage',
+      lossBasis: 'trigger',
+      classification: 'insufficient_info',
+      lossMicro: loss,
+      desiredNetMicro: plan.desiredNetPayout,
+      targetPct: 100,
+      budgetMicro: budget,
+      outlayMicro: outlay,
+      contractsMicro: plan.contracts,
+      attainableNetMicro: attainable,
+      excessive: plan.excessive,
+      minOrderMicro: minOrder,
+      depthContractsMicro: 525_000_000n,
+      depthNetMicro: 503_017_350n,
+      side: 'YES',
+      quoteChanged: false,
+    })
+    expect(unknownLiq.tone).toBe('warn')
+    expect(unknownLiq.title).toContain('liquidation risk unknown')
+  })
 })

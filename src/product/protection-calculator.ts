@@ -1,4 +1,7 @@
+import type { HedgeClassification } from '../risk/effectiveness'
+
 export type SizingMode = 'Budget' | 'Coverage'
+export type LossBasis = 'scenario' | 'trigger'
 
 export type ConstraintKind =
   | 'zero'
@@ -7,11 +10,14 @@ export type ConstraintKind =
   | 'liquidity'
   | 'budget'
   | 'target_reached'
+  | 'conditional_target_reached'
 
 export type ConstraintTone = 'neutral' | 'success' | 'info' | 'warn'
 
 export interface ProtectionConstraintInput {
   mode: SizingMode
+  lossBasis?: LossBasis
+  classification?: HedgeClassification
   lossMicro: bigint
   desiredNetMicro: bigint
   targetPct: number
@@ -74,6 +80,8 @@ export function budgetSliderRange(
 export function describeProtectionConstraint(input: ProtectionConstraintInput): ProtectionExplanation {
   const {
     mode,
+    lossBasis = 'scenario',
+    classification = 'scenario_compatible',
     desiredNetMicro,
     targetPct,
     budgetMicro,
@@ -94,6 +102,16 @@ export function describeProtectionConstraint(input: ProtectionConstraintInput): 
     ? 'Market prices have changed. Protection estimates have been recalculated using the latest observed quote.'
     : null
   const minStr = formatUsdMicro(minOrderMicro)
+  const survivalCaveat =
+    classification === 'unsuitable_liquidation'
+      ? ' Conditional on position survival; the perpetual position may be liquidated before this trigger is reached.'
+      : classification === 'insufficient_info'
+        ? ' Liquidation risk is unknown; do not assume position survival.'
+        : classification === 'extreme_move_delayed' && lossBasis === 'scenario'
+          ? ' This contract does not trigger at your selected scenario alone.'
+          : classification === 'extreme_move_delayed' && lossBasis === 'trigger'
+            ? ' Conditional on reaching the contract trigger, position survival, and market settlement.'
+            : ''
 
   if (desiredNetMicro <= 0n || targetPct <= 0) {
     return {
@@ -163,9 +181,9 @@ export function describeProtectionConstraint(input: ProtectionConstraintInput): 
     if (liquidityBound) {
       return {
         kind: 'liquidity',
-        tone: 'info',
+        tone: classification === 'unsuitable_liquidation' ? 'warn' : 'info',
         title: 'Market liquidity limits protection',
-        detail: `Available order-book liquidity limits the purchase to ${formatContracts(contractsMicro)} ${side} contracts (${formatUsdMicro(attainableNetMicro)} attainable net protection, ${formatUsdMicro(shortfallMicro)} below your ${formatUsdMicro(desiredNetMicro)} target).`,
+        detail: `Available order-book liquidity limits the purchase to ${formatContracts(contractsMicro)} ${side} contracts (${formatUsdMicro(attainableNetMicro)} attainable net protection, ${formatUsdMicro(shortfallMicro)} below your ${formatUsdMicro(desiredNetMicro)} target).${survivalCaveat}`,
         shortfallMicro,
         unusedBudgetMicro,
         quoteNote,
@@ -174,9 +192,9 @@ export function describeProtectionConstraint(input: ProtectionConstraintInput): 
 
     return {
       kind: 'budget',
-      tone: 'info',
+      tone: classification === 'unsuitable_liquidation' ? 'warn' : 'info',
       title: 'Budget limits protection',
-      detail: `Your ${formatUsdMicro(budgetMicro)} budget cannot fully cover your requested loss offset. The calculator shows the maximum attainable protection (${formatUsdMicro(attainableNetMicro)}, ${formatUsdMicro(shortfallMicro)} shortfall) within your budget.`,
+      detail: `Your ${formatUsdMicro(budgetMicro)} budget cannot fully cover your requested loss offset. The calculator shows the maximum attainable protection (${formatUsdMicro(attainableNetMicro)}, ${formatUsdMicro(shortfallMicro)} shortfall) within your budget.${survivalCaveat}`,
       shortfallMicro,
       unusedBudgetMicro,
       quoteNote,
@@ -184,6 +202,71 @@ export function describeProtectionConstraint(input: ProtectionConstraintInput): 
   }
 
   const pctLabel = Number.isInteger(targetPct) ? `${targetPct}%` : `${targetPct.toFixed(2)}%`
+  const unusedSentence = unusedBudgetMicro > 0n
+    ? ` The remaining ${formatUsdMicro(unusedBudgetMicro)} of your budget is not needed.${mode === 'Budget' ? ' Increasing the budget further will not change the estimated purchase.' : ''}`
+    : ` This uses your full ${formatUsdMicro(budgetMicro)} budget.`
+
+  // Never show an unqualified green "Protection target reached" when contract is unsuitable,
+  // liquidation may precede trigger, liquidation risk is unknown, or contract doesn't trigger at scenario.
+  if (classification === 'unsuitable_liquidation') {
+    return {
+      kind: 'conditional_target_reached',
+      tone: 'warn',
+      title: 'Conditional calculation only: position may liquidate before trigger',
+      detail: `Numerically reaches your ${pctLabel} ${lossBasis === 'trigger' ? 'theoretical trigger ' : ''}offset (${formatUsdMicro(outlayMicro)} estimated cost).${unusedSentence} However, this contract is unsuitable for preserving the position because liquidation may occur before the trigger is met.`,
+      shortfallMicro: 0n,
+      unusedBudgetMicro,
+      quoteNote,
+    }
+  }
+
+  if (classification === 'insufficient_info') {
+    return {
+      kind: 'conditional_target_reached',
+      tone: 'warn',
+      title: 'Conditional calculation only: liquidation risk unknown',
+      detail: `Numerically reaches your ${pctLabel} ${lossBasis === 'trigger' ? 'theoretical trigger ' : ''}offset (${formatUsdMicro(outlayMicro)} estimated cost).${unusedSentence} Phoenix liquidation risk cannot be established reliably; do not assume position survival.`,
+      shortfallMicro: 0n,
+      unusedBudgetMicro,
+      quoteNote,
+    }
+  }
+
+  if (classification === 'unsuitable_technical') {
+    return {
+      kind: 'conditional_target_reached',
+      tone: 'warn',
+      title: 'Hypothetical calculation only: contract unsuitable',
+      detail: `Numerically calculated at ${formatUsdMicro(outlayMicro)}, but this contract failed suitability checks and is not a verified hedge.`,
+      shortfallMicro: 0n,
+      unusedBudgetMicro,
+      quoteNote,
+    }
+  }
+
+  if (classification === 'extreme_move_delayed') {
+    if (lossBasis === 'trigger') {
+      return {
+        kind: 'conditional_target_reached',
+        tone: 'info',
+        title: 'Conditional trigger offset reached (extreme move only)',
+        detail: `Your ${pctLabel} theoretical trigger offset requires approximately ${formatUsdMicro(outlayMicro)}.${unusedSentence} Outcomes are conditional on the trigger being hit, position survival, and market settlement.`,
+        shortfallMicro: 0n,
+        unusedBudgetMicro,
+        quoteNote,
+      }
+    }
+    return {
+      kind: 'conditional_target_reached',
+      tone: 'warn',
+      title: 'Conditional calculation only: does not trigger at your scenario',
+      detail: `Numerically sizes to ${pctLabel} of your selected scenario loss (${formatUsdMicro(outlayMicro)} estimated cost).${unusedSentence} Without a prior touch, this contract pays $0.00 unless price reaches the deeper trigger.`,
+      shortfallMicro: 0n,
+      unusedBudgetMicro,
+      quoteNote,
+    }
+  }
+
   if (unusedBudgetMicro > 0n) {
     const extraHint =
       mode === 'Budget'
