@@ -2,65 +2,131 @@
 
 **Stay in your trade. Hedge against the event, not your conviction.**
 
-Public demo (read-only / live execution disabled): **https://eventshield-eta.vercel.app**
+Event-driven protection for perpetual futures traders, powered by prediction markets on Solana.
+
+[Live Demo](https://eventshield-eta.vercel.app) · [GitHub](https://github.com/nooboway/eventshield) · [Solana Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
 
 ---
 
-## What EventShield Is & The Problem It Solves
+## The Problem
 
-Perpetuals traders on Solana often hold high-conviction directional positions (for example, a BTC long on Phoenix) while facing specific macro or price-threshold risks. Closing the perpetual position sacrifices conviction and pays spread/fees, while leaving it unhedged exposes the trader to sharp drawdowns.
+Perpetual futures traders are exposed to more than price movements. Geopolitical developments, economic announcements, monetary policy decisions, and unexpected market events can significantly affect their positions.
 
-**EventShield** is a non-custodial Solana risk workspace that connects **Phoenix perpetuals** with **Jupiter Prediction Markets**. It lets traders:
+Their usual response is to close, reduce, or directly hedge those positions.
 
-1. **Choose their trade** — connect a Solana wallet to inspect existing Phoenix perpetuals positions, inspect any public trader authority, or try a guided sample trade without a wallet.
-2. **Understand their risk** — calculate exact fixed-point notional exposure and modeled adverse-scenario losses.
-3. **Explore protection** — discover live Jupiter Prediction Markets, clearly separated into **Verified direct BTC hedges** and **Research only — not a verified hedge** catalyst markets.
-4. **Customize protection** — size the exact same candidate hedge either by **"I have a protection budget"** or **"I want to cover part of my potential loss"**, visibly contrasting requested vs. actually attainable protection against real order-book depth and venue minimum orders (`$5`).
-5. **Compare outcomes** — review conditional payouts, net offset after fees, remaining scenario loss, no-payout stress tests, and explicit settlement/liquidation timing limits.
+But what if traders could stay in their trades while exploring prediction-market contracts that pay when specific adverse events occur?
 
-## Supported Assets & Capabilities
+Finding those contracts, assessing their suitability, and understanding their financial implications is difficult.
 
-| Asset | Live Phoenix Pricing | Hypothetical Risk Simulation | Verified Direct Jupiter Hedges |
-|---|---|---|---|
-| **BTC** | Yes (live Phoenix book/mid) | Yes | **Yes** (deterministic rule parsing, Binance historical touch verification, orderbook depth & suitability checks) |
-| **ETH** | Yes (live Phoenix book/mid) | Yes | Deferred — clearly labeled simulation only |
-| **SOL** | Yes (live Phoenix book/mid) | Yes | Deferred — clearly labeled simulation only |
+## The Solution
 
-## How Suitability Decisions Work
+EventShield connects perpetual positions with prediction markets to help traders discover, evaluate, and plan event-driven protection strategies.
 
-EventShield uses a deterministic fixed-point (`BigInt`, micro-USD) financial engine (`src/risk/engine.ts`, `src/risk/resolution.ts`, `src/risk/protection.ts`) with fail-closed suitability gates:
-- **Resolution grammar verification:** Parses exact threshold, direction, and touch vs. terminal settlement rules before matching a protective side (`YES`/`NO`).
-- **Historical touch verification (`src/product/history.ts`):** Verifies contiguous Binance `BTCUSDT` daily and 1-minute candles over the contract's observation window so already-triggered touch markets are rejected.
-- **Liquidity & venue minimum constraints:** Walks indicative order-book depth, enforces Jupiter's `$5` minimum order, and flags overhedging (`excessive`) when the minimum order exceeds the modeled loss.
-- **No fabricated correlations:** Indirect crypto/macro markets are surfaced exclusively under **Research only — not a verified hedge**.
+Instead of simply showing prediction-market odds, EventShield analyzes potential protection in the context of a trader's actual or simulated exposure.
 
-## Solana Ecosystem & Infrastructure Integration
+It answers three questions:
 
-- **Phoenix Perpetuals (`@ellipsis-labs/rise`):** Live market metadata, orderbooks, trader subaccount snapshots, and unsigned delegated onboarding / collateral / order preparation.
-- **Jupiter Prediction Markets:** Live event discovery, orderbooks, position reads, unsigned routed order builds, independent on-chain market-key witness verification (`src/transactions/market-key.ts`), custody inspection (`src/transactions/routed-buy.ts`), and pre-signature cryptographic verification (`src/transactions/signatures.ts`).
-- **Helius & OrbitFlare RPC (`src/rpc/read.ts`):** Mainnet genesis-hash verified reads with Helius primary and OrbitFlare automatic fallback, powering read-only SPL + Token-2022 wallet portfolios (`src/product/wallet-portfolio.ts`) and same-slot unsigned transaction simulations.
-- **Wallet Connectivity (`@solana/wallet-adapter-react`, Phantom & Solflare):** Single wallet state machine (`src/wallet/machine.ts`), native iOS Universal Link handoff (`<a href="https://.../ul/v1/connect">`), and an optional short-lived Upstash Redis encrypted callback relay (`/api/wallet-relay`, `/wallet-callback`) where decryption keys remain exclusively in the initiating browser.
+1. **What am I holding, and what could I lose?**
+2. **Which prediction markets might help protect me?**
+3. **What would protection cost, and how would it change my outcomes?**
 
-## Local Development
+## How It Works
+
+### 1. Your Position
+
+Connect Phantom or Solflare to inspect supported positions, or try a sample trade without connecting a wallet.
+
+Choose BTC, ETH, or SOL, configure your exposure, and explore potential downside scenarios.
+
+### 2. Protection Options
+
+Explore relevant prediction-market contracts, including:
+
+- **Direct price events:** Will BTC fall below a specified price?
+- **Geopolitical events:** Will a military conflict escalate?
+- **Macroeconomic events:** Will the Federal Reserve change interest rates?
+- **Regulatory events:** Will a major cryptocurrency regulation pass?
+
+> Broader geopolitical and macroeconomic event matching is part of EventShield's roadmap. The current implementation focuses on BTC direct-hedge analysis and clearly labelled exploratory markets.
+
+EventShield distinguishes suitability-checked opportunities from speculative, simulated, or unsuitable contracts.
+
+### 3. Your Protection Plan
+
+Choose a protection budget or desired loss offset.
+
+EventShield calculates and compares:
+
+- Estimated protection cost and attainable coverage.
+- Potential loss without protection.
+- Potential outcome if the prediction pays.
+- Potential outcome if it does not.
+- Liquidity, timing, and settlement limitations.
+
+*All results are scenario estimates, not guaranteed outcomes.*
+
+## Key Features
+
+- **Wallet-optional simulation:** Explore protection without risking funds.
+- **Live portfolio inspection:** Read-only SOL, SPL, Token-2022, and supported Phoenix position data.
+- **Portfolio valuation:** Mint-verified USD estimates where reliable pricing is available.
+- **Prediction-market discovery:** Supported Jupiter integrations.
+- **Deterministic risk engine:** Exposure modeling, suitability checks, and hedge sizing.
+- **Transparent comparisons:** Requested versus attainable protection and conditional financial outcomes.
+- **Mobile wallet support:** Phantom and Solflare connectivity with encrypted callback recovery.
+- **Non-custodial design:** Users retain control of their wallets.
+
+## Technology
+
+| Component | Technology |
+|---|---|
+| Application | Next.js, TypeScript |
+| Blockchain | Solana |
+| Perpetuals | Phoenix / Rise SDK |
+| Prediction markets | Jupiter |
+| Wallets | Phantom, Solflare, Wallet Standard |
+| Infrastructure | Helius, Upstash Redis, Vercel |
+| Testing | Unit tests, Playwright |
+
+## Getting Started
 
 ```bash
+git clone https://github.com/nooboway/eventshield.git
+cd eventshield
 npm install
-cp .env.example .env.local   # Configure HELIUS_RPC_URL, ORBITFLARE_RPC_URL, JUPITER_API_KEY
-npm run typecheck
-npm test
-npm run build
 npm run dev
 ```
 
-Keep `EVENTSHIELD_LIVE_EXECUTION_ENABLED=false` and `NEXT_PUBLIC_LIVE_EXECUTION_ENABLED=false` for read-only and unsigned inspection mode.
+Configure the required server-side RPC and integration credentials for live data access.
 
-## Evidence of Hackathon Development
+Run verification:
 
-All development history is preserved across commits on GitHub (`https://github.com/nooboway/eventshield`), progressing from Day 1 venue probes (`feat/day1-integration`), Day 2 fixed-point risk engine (`feat/day2-risk-engine`), Day 3 guided product experience (`feat/day3-product-experience`), Day 4 mainnet unsigned inspection and mobile wallet hardening (`feat/day4-mainnet-validation`), and final UX refinements (`feat/final-hackathon-release`), consolidated on the final submission branch (`integration/final-submission`).
+```bash
+npm run typecheck
+npm test
+npm run build
+```
 
-## Current Limitations (Honest Disclosure)
+## Current Status & Roadmap
 
-- **Live execution is intentionally disabled** on the public deployment (`EVENTSHIELD_LIVE_EXECUTION_ENABLED=false`, `NEXT_PUBLIC_LIVE_EXECUTION_ENABLED=false`). EventShield has **not** executed live mainnet trades; all venue transaction checks in this release are unsigned mainnet simulations and controlled synthetic-key tests.
-- **Verified direct hedges are BTC-only:** ETH and SOL are supported for live-priced risk simulation with clearly labeled simulated hedge examples.
-- **Settlement timing vs. liquidation:** Prediction market payouts arrive only after event settlement and cannot prevent immediate Phoenix perpetual liquidation.
-- **Unpriced wallet tokens:** SPL / Token-2022 holdings outside verified price feeds are displayed transparently as `"Price unavailable"` rather than fabricating USD valuations.
+EventShield currently supports read-only wallet integration, position simulation, prediction-market discovery, suitability analysis, and protection planning.
+
+Real-money trading is intentionally disabled in the public application. Unsigned transaction preparation has been developed, but a complete live cross-venue hedge has not yet been demonstrated.
+
+Upcoming priorities:
+
+- Broader geopolitical, macroeconomic, and regulatory event discovery with evidence-based risk matching.
+- Verified wallet-authorized prediction-market and perpetual execution.
+- Position monitoring, hedge management, and portfolio-level event-risk analysis.
+
+> Prediction-market contracts are not insurance. Event occurrence does not guarantee an adverse price movement or successful protection.
+
+## Built for the Solana Perps & Prediction Markets Hackathon
+
+EventShield bridges two powerful financial primitives: perpetual futures express market exposure; prediction markets price event outcomes.
+
+We're bringing them together to make event-driven risk management more accessible, transparent, and actionable.
+
+[Try EventShield](https://eventshield-eta.vercel.app) · [Explore the Code](https://github.com/nooboway/eventshield)
+
+*Stay in your trade. Hedge against the event, not your conviction.*
