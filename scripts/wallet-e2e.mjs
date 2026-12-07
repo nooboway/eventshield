@@ -99,6 +99,7 @@ async function run(){
     }
     await jPage.goto(BASE_URL,{waitUntil:'networkidle'})
     await jPage.getByRole('heading',{name:/Protect a perpetual trade/}).waitFor({timeout:5000})
+    assert(await jPage.locator('header').getByRole('button',{name:/Wallet & activity|Activity/i}).count()===0,'Header must not show redundant Activity button')
     await jPage.getByText('Read-only · Live execution disabled',{exact:true}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Start with a sample position/}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Connect wallet & load positions/}).waitFor({timeout:5000})
@@ -317,6 +318,10 @@ async function run(){
     await desktopPage.getByRole('button',{name:/Start a manual what-if position/}).click()
     await desktopPage.getByText('Simulated position').waitFor({timeout:5000})
 
+    await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).click()
+    await desktopPage.getByRole('menu').waitFor()
+    await desktopPage.getByRole('menuitem',{name:'Wallet & activity'}).click()
+    await desktopPage.getByRole('heading',{name:/Wallet, positions & activity/}).waitFor({timeout:5000})
     await desktopPage.getByRole('button',{name:new RegExp(shortDesktop)}).click()
     await desktopPage.getByRole('menu').waitFor()
     await desktopPage.keyboard.press('Escape')

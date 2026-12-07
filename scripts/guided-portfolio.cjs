@@ -79,8 +79,9 @@ const assert=require('node:assert/strict')
       assert.equal(await page.getByRole('button',{name:'Prepare unsigned hedge'}).count(),0)
     }
 
-    // Secondary Wallet & activity view preserves recovery rehearsal
-    await page.getByRole('button',{name:/Wallet & activity/}).click()
+    // Secondary Wallet & activity view remains accessible from the wallet menu and preserves recovery rehearsal
+    await page.getByRole('button',{name:/1111…1111/}).click()
+    await page.getByRole('menuitem',{name:'Wallet & activity'}).click()
     await page.getByText(/No confirmed EventShield fills/).waitFor()
     await page.getByText(/Explore recovery/).click()
     for(const action of ['prepare','authorize','submit','confirm','partial fill'])await page.getByRole('button',{name:'Simulate '+action,exact:true}).click()

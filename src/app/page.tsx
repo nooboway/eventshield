@@ -1,5 +1,5 @@
 'use client'
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 const Wallet=dynamic(()=>import('./wallet'),{ssr:false})
@@ -20,188 +20,188 @@ import type {WalletPortfolioSnapshot} from '../product/wallet-portfolio'
 import type {EventMarket} from '../domain/types'
 import {useRead} from './read'
 
-type Wire<T>=T extends bigint?string:T extends object?{[K in keyof T]:Wire<T[K]>}:T
-type Analysis=Wire<Awaited<ReturnType<typeof analysis>>>
-type LiveMarket=EventMarket&{openTime?:string|number;result?:string|null;pricing?:{buyYesPriceUsd?:string;buyNoPriceUsd?:string}}
-type View='entry'|'position'|'options'|'plan'|'summary'|'wallet'
-type SourceMode='sample'|'wallet'|'inspect'
+type Wire<T> = T extends bigint ? string : T extends object ? { [K in keyof T]: Wire<T[K]> } : T
+type Analysis = Wire<Awaited<ReturnType<typeof analysis>>>
+type LiveMarket = EventMarket & { openTime?: string | number; result?: string | null; pricing?: { buyYesPriceUsd?: string; buyNoPriceUsd?: string } }
+type View = 'entry' | 'position' | 'options' | 'plan' | 'summary' | 'wallet'
+type SourceMode = 'sample' | 'wallet' | 'inspect'
 
-const ASSET_CONFIG:Record<SupportedAsset,{
-  exponent:number
-  defaultQty:string
-  presets:string[]
-  fallbackPrice:number
-  verifiedHedges:boolean
-}>={
-  BTC:{exponent:4,defaultQty:'0.1',presets:['0.1','0.01','0.001'],fallbackPrice:60000,verifiedHedges:true},
-  ETH:{exponent:3,defaultQty:'1',presets:['1','0.5','0.1'],fallbackPrice:2500,verifiedHedges:false},
-  SOL:{exponent:2,defaultQty:'10',presets:['10','5','1'],fallbackPrice:120,verifiedHedges:false},
+const ASSET_CONFIG: Record<SupportedAsset, {
+  exponent: number
+  defaultQty: string
+  presets: string[]
+  fallbackPrice: number
+  verifiedHedges: boolean
+}> = {
+  BTC: { exponent: 4, defaultQty: '0.1', presets: ['0.1', '0.01', '0.001'], fallbackPrice: 60000, verifiedHedges: true },
+  ETH: { exponent: 3, defaultQty: '1', presets: ['1', '0.5', '0.1'], fallbackPrice: 2500, verifiedHedges: false },
+  SOL: { exponent: 2, defaultQty: '10', presets: ['10', '5', '1'], fallbackPrice: 120, verifiedHedges: false },
 }
 
-const HASH_TO_VIEW:Record<string,View>={
-  entry:'entry',
-  start:'entry',
-  position:'position',
-  sample:'position',
-  options:'options',
-  discover:'options',
-  plan:'plan',
-  protection:'plan',
-  summary:'summary',
-  wallet:'wallet',
-  portfolio:'wallet',
-  activity:'wallet',
+const HASH_TO_VIEW: Record<string, View> = {
+  entry: 'entry',
+  start: 'entry',
+  position: 'position',
+  sample: 'position',
+  options: 'options',
+  discover: 'options',
+  plan: 'plan',
+  protection: 'plan',
+  summary: 'summary',
+  wallet: 'wallet',
+  portfolio: 'wallet',
+  activity: 'wallet',
 }
 
-const money=(n:bigint|null|undefined)=>usd(n==null?null:String(n))
-const formatDate=(unixSec:number)=>new Date(unixSec*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+' UTC'
+const money = (n: bigint | null | undefined) => usd(n == null ? null : String(n))
+const formatDate = (unixSec: number) => new Date(unixSec * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) + ' UTC'
 
-function positive(input:string,places=6):bigint|null{
-  if(!input||input.length>20)return null
-  try{const v=decimal(input,places);return v>0n?v:null}catch{return null}
+function positive(input: string, places = 6): bigint | null {
+  if (!input || input.length > 20) return null
+  try { const v = decimal(input, places); return v > 0n ? v : null } catch { return null }
 }
 
-function formatMarketHeadline(title:string,rule:Rule|null,asset:SupportedAsset):string{
-  const clean=title.trim()
-  if(rule){
-    const dirText=rule.down?'drops to or below ':'rises to or above '
-    const closeText=rule.down?'closes at or below ':'closes at or above '
+function formatMarketHeadline(title: string, rule: Rule | null, asset: SupportedAsset): string {
+  const clean = title.trim()
+  if (rule) {
+    const dirText = rule.down ? 'drops to or below ' : 'rises to or above '
+    const closeText = rule.down ? 'closes at or below ' : 'closes at or above '
     // Replace terse venue titles (e.g. "↓ 40,000" or date-only strings) with plain English
-    if(!clean||clean.length<14||/^[↓↑$0-9,.\s]+$/.test(clean)){
-      return asset+' '+(rule.kind==='touch'?dirText:closeText)+money(rule.threshold)
+    if (!clean || clean.length < 14 || /^[↓↑$0-9,.\s]+$/.test(clean)) {
+      return asset + ' ' + (rule.kind === 'touch' ? dirText : closeText) + money(rule.threshold)
     }
   }
-  return clean||'Prediction market'
+  return clean || 'Prediction market'
 }
 
-function explainTrigger(rule:Rule,side:'YES'|'NO',closeSec:number,asset='BTC'):string{
-  const date=formatDate(closeSec)
-  const dir=rule.down?'at or below ':'at or above '
-  if(rule.kind==='touch'){
-    return side==='YES'
-      ?'Pays $1 per YES contract if Binance '+asset+'/USDT touches '+dir+money(rule.threshold)+' before '+date+'.'
-      :'Pays $1 per NO contract if Binance '+asset+'/USDT stays away from '+money(rule.threshold)+' through '+date+'.'
+function explainTrigger(rule: Rule, side: 'YES' | 'NO', closeSec: number, asset = 'BTC'): string {
+  const date = formatDate(closeSec)
+  const dir = rule.down ? 'at or below ' : 'at or above '
+  if (rule.kind === 'touch') {
+    return side === 'YES'
+      ? 'Pays $1 per YES contract if Binance ' + asset + '/USDT touches ' + dir + money(rule.threshold) + ' before ' + date + '.'
+      : 'Pays $1 per NO contract if Binance ' + asset + '/USDT stays away from ' + money(rule.threshold) + ' through ' + date + '.'
   }
-  return side==='YES'
-    ?'Pays $1 per YES contract if Binance '+asset+'/USDT closes '+dir+money(rule.threshold)+' on '+date+'.'
-    :'Pays $1 per NO contract if Binance '+asset+'/USDT does not close '+dir+money(rule.threshold)+' on '+date+'.'
+  return side === 'YES'
+    ? 'Pays $1 per YES contract if Binance ' + asset + '/USDT closes ' + dir + money(rule.threshold) + ' on ' + date + '.'
+    : 'Pays $1 per NO contract if Binance ' + asset + '/USDT does not close ' + dir + money(rule.threshold) + ' on ' + date + '.'
 }
 
-function plainSuitabilityReason(a:Analysis|undefined,fallbackError?:string):string{
-  if(!a)return fallbackError||'Market suitability evidence is currently unavailable.'
-  if(a.history?.state==='prior_touch_verified'){
+function plainSuitabilityReason(a: Analysis | undefined, fallbackError?: string): string {
+  if (!a) return fallbackError || 'Market suitability evidence is currently unavailable.'
+  if (a.history?.state === 'prior_touch_verified') {
     return 'A qualifying price touch already occurred during this contract’s observation window, so it can no longer serve as forward protection.'
   }
-  if(a.history&&String(a.history.state).includes('unknown')){
+  if (a.history && String(a.history.state).includes('unknown')) {
     return 'Historical observation candles could not be fully verified for this contract, so EventShield refuses to certify it as a reliable hedge.'
   }
-  if(a.result.quality.reasons.length){
+  if (a.result.quality.reasons.length) {
     return a.result.quality.reasons.join(' · ')
   }
-  return fallbackError||'This contract does not meet EventShield’s eligibility checks for your current scenario.'
+  return fallbackError || 'This contract does not meet EventShield’s eligibility checks for your current scenario.'
 }
 
-export default function Page(){
-  const {openPicker,pendingSignActive,cancelPendingSign}=useEventShieldWallet()
+export default function Page() {
+  const { openPicker, pendingSignActive, cancelPendingSign } = useEventShieldWallet()
 
   // Navigation & mode state (persists seamlessly across browser Back/Forward)
-  const [view,setView]=useState<View>('entry')
-  const [lastJourneyView,setLastJourneyView]=useState<'entry'|'position'|'options'|'plan'|'summary'>('position')
-  const [sourceMode,setSourceMode]=useState<SourceMode>('sample')
-  const [owner,setOwner]=useState('')
-  const [authority,setAuthority]=useState('')
-  const [inspection,setInspection]=useState('')
-  const [positionKey,setPositionKey]=useState('')
-  const [refresh,setRefresh]=useState(0)
-  const [clock,setClock]=useState(0)
-  const pendingWalletConnectRef=useRef(false)
-  const viewRef=useRef<View>('entry')
-  viewRef.current=view
+  const [view, setView] = useState<View>('entry')
+  const [lastJourneyView, setLastJourneyView] = useState<'entry' | 'position' | 'options' | 'plan' | 'summary'>('position')
+  const [sourceMode, setSourceMode] = useState<SourceMode>('sample')
+  const [owner, setOwner] = useState('')
+  const [authority, setAuthority] = useState('')
+  const [inspection, setInspection] = useState('')
+  const [positionKey, setPositionKey] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const [clock, setClock] = useState(0)
+  const pendingWalletConnectRef = useRef(false)
+  const viewRef = useRef<View>('entry')
+  viewRef.current = view
 
   // Stage 1: Position & adverse scenario state
-  const [asset,setAsset]=useState<SupportedAsset>('BTC')
-  const [side,setSide]=useState<'long'|'short'>('long')
-  const [qty,setQty]=useState('0.1')
-  const [move,setMove]=useState(8)
-  const [manualRef,setManualRef]=useState<string|null>(null)
-  const [entryInput,setEntryInput]=useState<string|null>(null)
-  const [adverseInput,setAdverseInput]=useState('')
-  const [leverage,setLeverage]=useState('2')
-  const [anchor,setAnchor]=useState(ASSET_CONFIG.BTC.fallbackPrice)
+  const [asset, setAsset] = useState<SupportedAsset>('BTC')
+  const [side, setSide] = useState<'long' | 'short'>('long')
+  const [qty, setQty] = useState('0.1')
+  const [move, setMove] = useState(8)
+  const [manualRef, setManualRef] = useState<string | null>(null)
+  const [entryInput, setEntryInput] = useState<string | null>(null)
+  const [adverseInput, setAdverseInput] = useState('')
+  const [leverage, setLeverage] = useState('2')
+  const [anchor, setAnchor] = useState(ASSET_CONFIG.BTC.fallbackPrice)
 
   // Stage 2: Market discovery & selection state
-  const [marketId,setMarketId]=useState('')
-  const [assessed,setAssessed]=useState<Record<string,{suitable:boolean;summary:string}>>({})
-  const [sort,setSort]=useState<'match'|'expiry'>('match')
-  const [filter,setFilter]=useState('')
-  const [researchFilter,setResearchFilter]=useState('')
+  const [marketId, setMarketId] = useState('')
+  const [assessed, setAssessed] = useState<Record<string, { suitable: boolean; summary: string }>>({})
+  const [sort, setSort] = useState<'match' | 'expiry'>('match')
+  const [filter, setFilter] = useState('')
+  const [researchFilter, setResearchFilter] = useState('')
 
   // Stage 3: Protection sizing & stress-test state
-  const [sizingMode,setSizingMode]=useState<'Coverage'|'Budget'>('Coverage')
-  const [target,setTarget]=useState('50')
-  const [budget,setBudget]=useState('100')
-  const [days,setDays]=useState('1')
-  const [feePct,setFeePct]=useState('1')
-  const [closingInput,setClosingInput]=useState('')
-  const [extremeInput,setExtremeInput]=useState('')
-  const [workflow,setWorkflow]=useState('Protect Existing Position')
+  const [sizingMode, setSizingMode] = useState<'Coverage' | 'Budget'>('Coverage')
+  const [target, setTarget] = useState('50')
+  const [budget, setBudget] = useState('100')
+  const [days, setDays] = useState('1')
+  const [feePct, setFeePct] = useState('1')
+  const [closingInput, setClosingInput] = useState('')
+  const [extremeInput, setExtremeInput] = useState('')
+  const [workflow, setWorkflow] = useState('Protect Existing Position')
 
-  const [now]=useState(()=>Math.floor(Date.now()/1000))
-  const sampleEnd=now+7*86400
+  const [now] = useState(() => Math.floor(Date.now() / 1000))
+  const sampleEnd = now + 7 * 86400
 
-  const go=useCallback((next:View)=>{
+  const go = useCallback((next: View) => {
     setView(next)
-    if(next!=='wallet')setLastJourneyView(next)
-    if(typeof window!=='undefined'){
-      if(window.location.hash.slice(1)!==next)window.location.hash=next
-      window.scrollTo({top:0})
+    if (next !== 'wallet') setLastJourneyView(next)
+    if (typeof window !== 'undefined') {
+      if (window.location.hash.slice(1) !== next) window.location.hash = next
+      window.scrollTo({ top: 0 })
     }
-  },[])
+  }, [])
 
-  const marketIdRef=useRef('')
-  marketIdRef.current=marketId
+  const marketIdRef = useRef('')
+  marketIdRef.current = marketId
 
   // Sync browser Back/Forward & gracefully redirect legacy hashes (#sample, #discover, #protection, #portfolio, #activity)
-  useEffect(()=>{
-    const sync=()=>{
-      const raw=window.location.hash.slice(1).toLowerCase()
-      let mapped=HASH_TO_VIEW[raw]??'entry'
-      if(raw==='sample')setSourceMode('sample')
-      if((raw==='protection'||mapped==='plan'||mapped==='summary')&&!marketIdRef.current){
-        mapped='options'
+  useEffect(() => {
+    const sync = () => {
+      const raw = window.location.hash.slice(1).toLowerCase()
+      let mapped = HASH_TO_VIEW[raw] ?? 'entry'
+      if (raw === 'sample') setSourceMode('sample')
+      if ((raw === 'protection' || mapped === 'plan' || mapped === 'summary') && !marketIdRef.current) {
+        mapped = 'options'
       }
       setView(mapped)
-      if(mapped!=='wallet')setLastJourneyView(mapped)
-      if(raw&&raw!==mapped){
-        window.history.replaceState(null,'','#'+mapped)
+      if (mapped !== 'wallet') setLastJourneyView(mapped)
+      if (raw && raw !== mapped) {
+        window.history.replaceState(null, '', '#' + mapped)
       }
     }
     sync()
-    window.addEventListener('hashchange',sync)
-    return()=>window.removeEventListener('hashchange',sync)
-  },[])
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
 
   // Periodic price/quote tick (15s for active journey)
-  useEffect(()=>{
-    const timer=setInterval(()=>setClock(n=>n+1),15000)
-    return()=>clearInterval(timer)
-  },[])
+  useEffect(() => {
+    const timer = setInterval(() => setClock(n => n + 1), 15000)
+    return () => clearInterval(timer)
+  }, [])
 
   // Wallet connect/disconnect handler
-  const accountChanged=useCallback((address:string)=>{
+  const accountChanged = useCallback((address: string) => {
     setOwner(address)
     setPositionKey('')
-    if(address){
+    if (address) {
       setSourceMode('wallet')
-      if(pendingWalletConnectRef.current||viewRef.current==='entry'){
-        pendingWalletConnectRef.current=false
+      if (pendingWalletConnectRef.current || viewRef.current === 'entry') {
+        pendingWalletConnectRef.current = false
         go('position')
       }
-    }else{
-      pendingWalletConnectRef.current=false
-      setSourceMode(prev=>prev==='wallet'?'sample':prev)
+    } else {
+      pendingWalletConnectRef.current = false
+      setSourceMode(prev => prev === 'wallet' ? 'sample' : prev)
     }
-  },[go])
+  }, [go])
 
   // Data fetching (only fetch what is needed for active views)
   const needsMarketData=view!=='entry'
@@ -219,30 +219,30 @@ export default function Page(){
     {keepPrevious:true}
   )
 
-  const allPositions=useMemo(
-    ()=>trader.data?.accounts.flatMap(a=>a.positions.map(p=>({key:a.index+'-'+p.source.symbol,subaccount:a.index,p})))??[],
+  const allPositions = useMemo(
+    () => trader.data?.accounts.flatMap(a => a.positions.map(p => ({ key: a.index + '-' + p.source.symbol, subaccount: a.index, p }))) ?? [],
     [trader.data]
   )
 
   // Auto-select first BTC position (or first position) when wallet/trader loads
-  useEffect(()=>{
-    if(sourceMode!=='sample'&&!positionKey&&allPositions.length>0){
-      const btc=allPositions.find(x=>x.p.source.symbol==='BTC')??allPositions[0]
-      if(btc)setPositionKey(btc.key)
+  useEffect(() => {
+    if (sourceMode !== 'sample' && !positionKey && allPositions.length > 0) {
+      const btc = allPositions.find(x => x.p.source.symbol === 'BTC') ?? allPositions[0]
+      if (btc) setPositionKey(btc.key)
     }
-  },[sourceMode,positionKey,allPositions])
+  }, [sourceMode, positionKey, allPositions])
 
-  const selectedObserved=allPositions.find(x=>x.key===positionKey)
-  const actual=selectedObserved?.p
-  const isObserved=sourceMode!=='sample'&&Boolean(actual)
+  const selectedObserved = allPositions.find(x => x.key === positionKey)
+  const actual = selectedObserved?.p
+  const isObserved = sourceMode !== 'sample' && Boolean(actual)
 
-  const activeAsset:SupportedAsset=isObserved
-    ?(actual?.source.symbol==='ETH'||actual?.source.symbol==='SOL'?actual.source.symbol:'BTC')
-    :asset
-  const cfg=ASSET_CONFIG[activeAsset]
+  const activeAsset: SupportedAsset = isObserved
+    ? (actual?.source.symbol === 'ETH' || actual?.source.symbol === 'SOL' ? actual.source.symbol : 'BTC')
+    : asset
+  const cfg = ASSET_CONFIG[activeAsset]
 
-  const ref=useRead<{price:string;at:number;asset?:SupportedAsset}>(
-    needsMarketData?'view=reference&asset='+activeAsset+'&sample=1&r='+(refresh+Math.floor(clock/4)):''
+  const ref = useRead<{ price: string; at: number; asset?: SupportedAsset }>(
+    needsMarketData ? 'view=reference&asset=' + activeAsset + '&sample=1&r=' + (refresh + Math.floor(clock / 4)) : ''
   )
   const markets=useRead<LiveMarket[]>(
     (view==='options'||view==='plan'||view==='summary')&&cfg.verifiedHedges?'view=events&refresh='+refresh:'',
@@ -250,44 +250,44 @@ export default function Page(){
   )
 
   // Effective position parameters
-  const activeSide:'long'|'short'=isObserved
-    ?(actual?.normalized?.lots.startsWith('-')?'short':'long')
-    :side
-  const activeQty=isObserved
-    ?(actual?.normalized?.units.replace('-','')??'')
-    :qty
-  const down=activeSide==='long'
+  const activeSide: 'long' | 'short' = isObserved
+    ? (actual?.normalized?.lots.startsWith('-') ? 'short' : 'long')
+    : side
+  const activeQty = isObserved
+    ? (actual?.normalized?.units.replace('-', '') ?? '')
+    : qty
+  const down = activeSide === 'long'
 
-  const observedRefPrice=isObserved&&actual?.normalized?.reference
-    ?String(Number(actual.normalized.reference)/1e6)
-    :''
-  const observedEntryPrice=isObserved&&actual?.source.entryPriceUsd
-    ?String(actual.source.entryPriceUsd)
-    :''
-  const liveRefDefault=observedRefPrice||ref.data?.price||String(cfg.fallbackPrice)
-  const reference=manualRef!==null?manualRef:liveRefDefault
-  const entry=entryInput!==null?entryInput:(observedEntryPrice||liveRefDefault)
-  const suggestedAdverse=String(Number((Number(reference)*(1+(down?-move:move)/100)).toFixed(6)))
-  const adversePrice=adverseInput||suggestedAdverse
-  const exitPrice=closingInput||adversePrice
+  const observedRefPrice = isObserved && actual?.normalized?.reference
+    ? String(Number(actual.normalized.reference) / 1e6)
+    : ''
+  const observedEntryPrice = isObserved && actual?.source.entryPriceUsd
+    ? String(actual.source.entryPriceUsd)
+    : ''
+  const liveRefDefault = observedRefPrice || ref.data?.price || String(cfg.fallbackPrice)
+  const reference = manualRef !== null ? manualRef : liveRefDefault
+  const entry = entryInput !== null ? entryInput : (observedEntryPrice || liveRefDefault)
+  const suggestedAdverse = String(Number((Number(reference) * (1 + (down ? -move : move) / 100)).toFixed(6)))
+  const adversePrice = adverseInput || suggestedAdverse
+  const exitPrice = closingInput || adversePrice
 
-  const r=positive(reference)
-  const e=positive(entry)
-  const q=positive(activeQty,cfg.exponent)
-  const ap=positive(adversePrice)
-  const exit=positive(exitPrice)
-  const bank=positive(leverage)
+  const r = positive(reference)
+  const e = positive(entry)
+  const q = positive(activeQty, cfg.exponent)
+  const ap = positive(adversePrice)
+  const exit = positive(exitPrice)
+  const bank = positive(leverage)
 
-  const exposureInput:Exposure|null=r&&q
-    ?{asset:activeAsset,reference:r,entry:isObserved&&!entryInput&&!observedEntryPrice?null:e,lots:q*(down?1n:-1n),exponent:cfg.exponent,liquidation:null}
-    :null
-  const portfolioMetrics=exposureInput?exposure(exposureInput):null
-  const loss=exposureInput&&ap?-value(exposureInput,ap-exposureInput.reference):null
-  const validPosition=Boolean(exposureInput&&loss&&loss>0n&&(sourceMode==='sample'||isObserved))
-  const pct=r&&ap?Number((ap-r)*(down?-10000n:10000n)/r)/100:0
+  const exposureInput: Exposure | null = r && q
+    ? { asset: activeAsset, reference: r, entry: isObserved && !entryInput && !observedEntryPrice ? null : e, lots: q * (down ? 1n : -1n), exponent: cfg.exponent, liquidation: null }
+    : null
+  const portfolioMetrics = exposureInput ? exposure(exposureInput) : null
+  const loss = exposureInput && ap ? -value(exposureInput, ap - exposureInput.reference) : null
+  const validPosition = Boolean(exposureInput && loss && loss > 0n && (sourceMode === 'sample' || isObserved))
+  const pct = r && ap ? Number((ap - r) * (down ? -10000n : 10000n) / r) / 100 : 0
 
-  function switchAsset(next:SupportedAsset){
-    const nextCfg=ASSET_CONFIG[next]
+  function switchAsset(next: SupportedAsset) {
+    const nextCfg = ASSET_CONFIG[next]
     setAsset(next)
     setQty(nextCfg.defaultQty)
     setManualRef(null)
@@ -299,132 +299,132 @@ export default function Page(){
     setAnchor(nextCfg.fallbackPrice)
   }
 
-  function selectMove(n:number){
+  function selectMove(n: number) {
     setMove(n)
     setAdverseInput('')
     setClosingInput('')
   }
 
-  function startSampleFlow(){
+  function startSampleFlow() {
     setSourceMode('sample')
     setPositionKey('')
     setMarketId('')
     go('position')
   }
 
-  function startWalletFlow(){
+  function startWalletFlow() {
     setSourceMode('wallet')
-    if(owner){
+    if (owner) {
       go('position')
-    }else{
-      pendingWalletConnectRef.current=true
+    } else {
+      pendingWalletConnectRef.current = true
       openPicker()
     }
   }
 
-  function startInspectFlow(){
+  function startInspectFlow() {
     setSourceMode('inspect')
     setMarketId('')
     go('position')
   }
 
   // Stage 2: Build simulated practice contracts (clearly separated from live verified markets)
-  const simulatedContracts=useMemo(()=>{
-    const baseAnchor=Number(reference)>0?Number(reference):anchor
-    return [0.05,0.1].map((distance,i)=>{
-      const price=Math.max(1,Math.round(baseAnchor*(1+(down?-distance:distance))))
-      const askStr=i===0?'0.25':'0.12'
-      const depthStr=i===0?'1200':'150'
+  const simulatedContracts = useMemo(() => {
+    const baseAnchor = Number(reference) > 0 ? Number(reference) : anchor
+    return [0.05, 0.1].map((distance, i) => {
+      const price = Math.max(1, Math.round(baseAnchor * (1 + (down ? -distance : distance))))
+      const askStr = i === 0 ? '0.25' : '0.12'
+      const depthStr = i === 0 ? '1200' : '150'
       return {
-        marketId:'sample-'+activeAsset+'-'+i,
-        title:activeAsset+(down?' closes at or below $':' closes at or above $')+price.toLocaleString('en-US'),
-        status:'open',
-        result:null,
-        tradable:true,
-        openTime:String(now),
-        closeTime:String(sampleEnd),
-        rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or '+(down?'below':'above')+' $'+price+'; otherwise it resolves to NO.',
-        displayRules:'Simulated practice contract: resolves to YES if '+activeAsset+'/USDT closes at or '+(down?'below':'above')+' $'+price.toLocaleString('en-US')+' at the hypothetical expiry; otherwise it resolves to NO.',
+        marketId: 'sample-' + activeAsset + '-' + i,
+        title: activeAsset + (down ? ' closes at or below $' : ' closes at or above $') + price.toLocaleString('en-US'),
+        status: 'open',
+        result: null,
+        tradable: true,
+        openTime: String(now),
+        closeTime: String(sampleEnd),
+        rulesPrimary: 'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or ' + (down ? 'below' : 'above') + ' $' + price + '; otherwise it resolves to NO.',
+        displayRules: 'Simulated practice contract: resolves to YES if ' + activeAsset + '/USDT closes at or ' + (down ? 'below' : 'above') + ' $' + price.toLocaleString('en-US') + ' at the hypothetical expiry; otherwise it resolves to NO.',
         askStr,
         depthStr,
       }
     })
-  },[activeAsset,anchor,down,now,reference,sampleEnd])
+  }, [activeAsset, anchor, down, now, reference, sampleEnd])
 
   // Categorize live Jupiter open markets: Verified direct BTC hedges vs Research-only catalysts
-  const {directCandidates,researchMarkets}=useMemo(()=>{
-    const open=(markets.data??[]).filter(m=>m.status==='open'&&m.tradable!==false)
-    if(!cfg.verifiedHedges||!exposureInput){
-      return {directCandidates:[] as {market:LiveMarket;rule:Rule;side:'YES'|'NO';triggersAtScenario:boolean}[],researchMarkets:open}
+  const { directCandidates, researchMarkets } = useMemo(() => {
+    const open = (markets.data ?? []).filter(m => m.status === 'open' && m.tradable !== false)
+    if (!cfg.verifiedHedges || !exposureInput) {
+      return { directCandidates: [] as { market: LiveMarket; rule: Rule; side: 'YES' | 'NO'; triggersAtScenario: boolean }[], researchMarkets: open }
     }
-    const direct:{market:LiveMarket;rule:Rule;side:'YES'|'NO';triggersAtScenario:boolean}[]=[]
-    const directIds=new Set<string>()
-    for(const m of open){
-      if(!m.rulesPrimary)continue
-      const parsed=parseRule({
-        marketId:m.marketId,
-        title:m.title,
-        rulesPrimary:m.rulesPrimary,
-        rulesSecondary:m.rulesSecondary??undefined,
-        status:String(m.status),
-        openTime:String(m.openTime??''),
-        closeTime:String(m.closeTime),
+    const direct: { market: LiveMarket; rule: Rule; side: 'YES' | 'NO'; triggersAtScenario: boolean }[] = []
+    const directIds = new Set<string>()
+    for (const m of open) {
+      if (!m.rulesPrimary) continue
+      const parsed = parseRule({
+        marketId: m.marketId,
+        title: m.title,
+        rulesPrimary: m.rulesPrimary,
+        rulesSecondary: m.rulesSecondary ?? undefined,
+        status: String(m.status),
+        openTime: String(m.openTime ?? ''),
+        closeTime: String(m.closeTime),
       })
-      if(!parsed)continue
-      const pSide=protectiveSide(parsed,exposureInput)
-      if(!pSide)continue
-      const triggersAtScenario=Boolean(ap&&outcome(parsed,pSide,{price:ap,complete:true,priorTouch:'no'})===true)
-      direct.push({market:m,rule:parsed,side:pSide,triggersAtScenario})
+      if (!parsed) continue
+      const pSide = protectiveSide(parsed, exposureInput)
+      if (!pSide) continue
+      const triggersAtScenario = Boolean(ap && outcome(parsed, pSide, { price: ap, complete: true, priorTouch: 'no' }) === true)
+      direct.push({ market: m, rule: parsed, side: pSide, triggersAtScenario })
       directIds.add(m.marketId)
     }
-    direct.sort((a,b)=>{
-      if(sort==='expiry')return Number(a.market.closeTime)-Number(b.market.closeTime)
-      if(a.triggersAtScenario!==b.triggersAtScenario)return a.triggersAtScenario?-1:1
-      return Number(a.market.closeTime)-Number(b.market.closeTime)
+    direct.sort((a, b) => {
+      if (sort === 'expiry') return Number(a.market.closeTime) - Number(b.market.closeTime)
+      if (a.triggersAtScenario !== b.triggersAtScenario) return a.triggersAtScenario ? -1 : 1
+      return Number(a.market.closeTime) - Number(b.market.closeTime)
     })
     return {
-      directCandidates:direct,
-      researchMarkets:open.filter(m=>!directIds.has(m.marketId)),
+      directCandidates: direct,
+      researchMarkets: open.filter(m => !directIds.has(m.marketId)),
     }
-  },[ap,cfg.verifiedHedges,exposureInput,markets.data,sort])
+  }, [ap, cfg.verifiedHedges, exposureInput, markets.data, sort])
 
-  const filterLower=filter.trim().toLowerCase()
-  const filteredDirect=directCandidates.filter(c=>
-    !filterLower||(c.market.title+c.market.marketId+(c.market.rulesPrimary??'')).toLowerCase().includes(filterLower)
+  const filterLower = filter.trim().toLowerCase()
+  const filteredDirect = directCandidates.filter(c =>
+    !filterLower || (c.market.title + c.market.marketId + (c.market.rulesPrimary ?? '')).toLowerCase().includes(filterLower)
   )
-  const researchLower=researchFilter.trim().toLowerCase()
-  const filteredResearch=researchMarkets.filter(m=>
-    !researchLower||(m.title+m.marketId+(m.rulesPrimary??'')).toLowerCase().includes(researchLower)
-  ).slice(0,12)
+  const researchLower = researchFilter.trim().toLowerCase()
+  const filteredResearch = researchMarkets.filter(m =>
+    !researchLower || (m.title + m.marketId + (m.rulesPrimary ?? '')).toLowerCase().includes(researchLower)
+  ).slice(0, 12)
 
   // Stage 3: Selected market & live analysis
-  const isFixture=marketId.startsWith('sample-')
-  const selectedSim=isFixture?simulatedContracts.find(m=>m.marketId===marketId):undefined
-  const selectedLive=!isFixture?directCandidates.find(c=>c.market.marketId===marketId):undefined
-  const selectedMarket:Market|undefined=selectedSim??(selectedLive?{
-    marketId:selectedLive.market.marketId,
-    title:selectedLive.market.title,
-    status:String(selectedLive.market.status),
-    result:selectedLive.market.result??null,
-    tradable:selectedLive.market.tradable,
-    openTime:String(selectedLive.market.openTime??''),
-    closeTime:String(selectedLive.market.closeTime),
-    rulesPrimary:selectedLive.market.rulesPrimary??'',
-    rulesSecondary:selectedLive.market.rulesSecondary??undefined,
-  }:undefined)
-  const selectedRule=selectedSim?parseRule(selectedSim):selectedLive?.rule??null
-  const selectedSide=selectedSim?'YES':selectedLive?.side??null
+  const isFixture = marketId.startsWith('sample-')
+  const selectedSim = isFixture ? simulatedContracts.find(m => m.marketId === marketId) : undefined
+  const selectedLive = !isFixture ? directCandidates.find(c => c.market.marketId === marketId) : undefined
+  const selectedMarket: Market | undefined = selectedSim ?? (selectedLive ? {
+    marketId: selectedLive.market.marketId,
+    title: selectedLive.market.title,
+    status: String(selectedLive.market.status),
+    result: selectedLive.market.result ?? null,
+    tradable: selectedLive.market.tradable,
+    openTime: String(selectedLive.market.openTime ?? ''),
+    closeTime: String(selectedLive.market.closeTime),
+    rulesPrimary: selectedLive.market.rulesPrimary ?? '',
+    rulesSecondary: selectedLive.market.rulesSecondary ?? undefined,
+  } : undefined)
+  const selectedRule = selectedSim ? parseRule(selectedSim) : selectedLive?.rule ?? null
+  const selectedSide = selectedSim ? 'YES' : selectedLive?.side ?? null
 
   // Live server-verified analysis for selected live BTC market.
   // Keyed strictly by market identity + position (NOT budget/target/fee/days), so
   // dragging sliders or toggling sizing modes recalculates deterministically in-browser
   // with zero network requests and zero UI flicker.
-  const liveAnalysisQuery=(view==='plan'||view==='summary')&&selectedMarket&&!isFixture&&cfg.verifiedHedges&&activeQty
-    ?new URLSearchParams({
-      view:'analysis',
-      id:selectedMarket.marketId,
-      qty:activeQty,
-      side:activeSide,
+  const liveAnalysisQuery = (view === 'plan' || view === 'summary') && selectedMarket && !isFixture && cfg.verifiedHedges && activeQty
+    ? new URLSearchParams({
+      view: 'analysis',
+      id: selectedMarket.marketId,
+      qty: activeQty,
+      side: activeSide,
       budget:'100',
       target:'50',
       days:'1',
@@ -441,127 +441,127 @@ export default function Page(){
     if(evidence)setEvidenceReceivedAt(Date.now())
   },[evidence])
 
-  const simHorizon:Horizon={
-    observationStart:now,
-    observationEnd:sampleEnd,
-    protectStart:now,
-    protectEnd:sampleEnd,
-    acquired:now,
-    expiry:sampleEnd,
-    hedgeExit:null,
-    cashAvailable:null,
-    priorTouch:'unknown',
+  const simHorizon: Horizon = {
+    observationStart: now,
+    observationEnd: sampleEnd,
+    protectStart: now,
+    protectEnd: sampleEnd,
+    acquired: now,
+    expiry: sampleEnd,
+    hedgeExit: null,
+    cashAvailable: null,
+    priorTouch: 'unknown',
   }
 
-  const levels=isFixture&&selectedSim
-    ?[{ask:decimal(selectedSim.askStr),size:decimal(selectedSim.depthStr)}]
-    :evidence?.levels.map(l=>({ask:BigInt(l.ask),size:BigInt(l.size)}))??[]
+  const levels = isFixture && selectedSim
+    ? [{ ask: decimal(selectedSim.askStr), size: decimal(selectedSim.depthStr) }]
+    : evidence?.levels.map(l => ({ ask: BigInt(l.ask), size: BigInt(l.size) })) ?? []
 
-  const feeBps=positive(feePct,2)??100n
-  const budgetMicro=positive(budget)
-  const targetBps=sizingMode==='Budget'?10000n:positive(target,2)
+  const feeBps = positive(feePct, 2) ?? 100n
+  const budgetMicro = positive(budget)
+  const targetBps = sizingMode === 'Budget' ? 10000n : positive(target, 2)
 
-  const liveEligible=Boolean(
-    !isFixture&&
-    cfg.verifiedHedges&&
-    evidence?.result.quality.eligible&&
-    evidence.result.quality.reasons.length===0&&
-    evidence.side===selectedSide&&
-    (evidence.market.tradable===true||(evidence.market.tradable===undefined&&evidence.market.marketId.startsWith('POLY-')))
+  const liveEligible = Boolean(
+    !isFixture &&
+    cfg.verifiedHedges &&
+    evidence?.result.quality.eligible &&
+    evidence.result.quality.reasons.length === 0 &&
+    evidence.side === selectedSide &&
+    (evidence.market.tradable === true || (evidence.market.tradable === undefined && evidence.market.marketId.startsWith('POLY-')))
   )
-  const eligible=(isFixture&&Date.now()/1000<sampleEnd)||liveEligible
-  const asOf=evidence&&'asOf' in evidence.result.indicative?evidence.result.indicative.asOf:0
+  const eligible = (isFixture && Date.now() / 1000 < sampleEnd) || liveEligible
+  const asOf = evidence && 'asOf' in evidence.result.indicative ? evidence.result.indicative.asOf : 0
   // Validate server freshness on the server's own clock and browser age via client delta (immune to client clock skew)
-  const serverRefMs=evidence?.history?.verifiedAt??evidence?.ref?.at??(asOf*1000)
-  const fresh=isFixture||(
-    asOf>0&&
-    Number(selectedMarket?.closeTime)>asOf&&
-    (!evidence?.history||Math.floor(serverRefMs/60000)*60000<=evidence.history.cutoff+60000)&&
-    (evidenceReceivedAt===0||Date.now()-evidenceReceivedAt<=90_000)
+  const serverRefMs = evidence?.history?.verifiedAt ?? evidence?.ref?.at ?? (asOf * 1000)
+  const fresh = isFixture || (
+    asOf > 0 &&
+    Number(selectedMarket?.closeTime) > asOf &&
+    (!evidence?.history || Math.floor(serverRefMs / 60000) * 60000 <= evidence.history.cutoff + 60000) &&
+    (evidenceReceivedAt === 0 || Date.now() - evidenceReceivedAt <= 90_000)
   )
 
-  const estResult=exposureInput&&selectedMarket&&loss&&loss>0n&&selectedSide&&eligible&&fresh&&budgetMicro&&targetBps&&targetBps<=10000n
-    ?protectionEstimate({
-      market:isFixture?selectedMarket:evidence!.market,
-      position:exposureInput,
-      side:selectedSide,
-      now:isFixture?now:evidence!.result.horizon.acquired,
-      horizon:isFixture?simHorizon:evidence!.result.horizon,
-      book:{kind:'indicative',asOf:isFixture?now:asOf,levels},
-      limits:{budget:budgetMicro,targetBps,loss,minOrder:decimal('5'),maxOrder:null,feeBps},
+  const estResult = exposureInput && selectedMarket && loss && loss > 0n && selectedSide && eligible && fresh && budgetMicro && targetBps && targetBps <= 10000n
+    ? protectionEstimate({
+      market: isFixture ? selectedMarket : evidence!.market,
+      position: exposureInput,
+      side: selectedSide,
+      now: isFixture ? now : evidence!.result.horizon.acquired,
+      horizon: isFixture ? simHorizon : evidence!.result.horizon,
+      book: { kind: 'indicative', asOf: isFixture ? now : asOf, levels },
+      limits: { budget: budgetMicro, targetBps, loss, minOrder: decimal('5'), maxOrder: null, feeBps },
     })
-    :null
-  const plan=estResult&&'value' in estResult.indicative?estResult.indicative.value:null
-  const liveVerifiedSuitable=Boolean(!isFixture&&evidence&&eligible&&fresh&&estResult?.suitable)
+    : null
+  const plan = estResult && 'value' in estResult.indicative ? estResult.indicative.value : null
+  const liveVerifiedSuitable = Boolean(!isFixture && evidence && eligible && fresh && estResult?.suitable)
 
   // Clear cached per-market verdicts whenever asset or direction changes
-  useEffect(()=>{setAssessed({})},[activeAsset,activeSide])
+  useEffect(() => { setAssessed({}) }, [activeAsset, activeSide])
 
   // Record Stage 3 suitability verdicts so Stage 2 reflects verified vs unsuitable status honestly
-  useEffect(()=>{
-    if(view!=='plan'||!selectedMarket||isFixture||!evidence)return
-    const id=selectedMarket.marketId
-    const suitable=Boolean(eligible&&fresh&&estResult?.suitable)
-    const summary=suitable
-      ?'Passed Binance history, freshness, liquidity, and suitability checks'
-      :plainSuitabilityReason(evidence,!fresh?'Indicative book is stale':undefined)
-    setAssessed(prev=>{
-      const cur=prev[id]
-      if(cur&&cur.suitable===suitable&&cur.summary===summary)return prev
-      return {...prev,[id]:{suitable,summary}}
+  useEffect(() => {
+    if (view !== 'plan' || !selectedMarket || isFixture || !evidence) return
+    const id = selectedMarket.marketId
+    const suitable = Boolean(eligible && fresh && estResult?.suitable)
+    const summary = suitable
+      ? 'Passed Binance history, freshness, liquidity, and suitability checks'
+      : plainSuitabilityReason(evidence, !fresh ? 'Indicative book is stale' : undefined)
+    setAssessed(prev => {
+      const cur = prev[id]
+      if (cur && cur.suitable === suitable && cur.summary === summary) return prev
+      return { ...prev, [id]: { suitable, summary } }
     })
-  },[view,selectedMarket,isFixture,evidence,eligible,fresh,estResult])
+  }, [view, selectedMarket, isFixture, evidence, eligible, fresh, estResult])
 
-  const depth=levels.reduce((sum,l)=>sum+(l.size/10000n)*10000n,0n)
-  const capLimits={budget:depth*2n,loss:depth,targetBps:10000n,minOrder:decimal('5'),maxOrder:null,feeBps}
-  const capacity=depth>0n&&loss&&loss>0n&&eligible&&fresh?size(levels,capLimits):null
-  const capCost=capacity?capacity.cost+capacity.fees:0n
-  const capNet=capacity?capacity.contracts-capCost:0n
-  const fullTarget=capacity&&loss?size(levels,{...capLimits,loss}):null
-  const sliderMax=fullTarget?Number(fullTarget.cost+fullTarget.fees)/1e6:0
-  const capBps=loss&&loss>0n?capNet*10000n/loss:0n
+  const depth = levels.reduce((sum, l) => sum + (l.size / 10000n) * 10000n, 0n)
+  const capLimits = { budget: depth * 2n, loss: depth, targetBps: 10000n, minOrder: decimal('5'), maxOrder: null, feeBps }
+  const capacity = depth > 0n && loss && loss > 0n && eligible && fresh ? size(levels, capLimits) : null
+  const capCost = capacity ? capacity.cost + capacity.fees : 0n
+  const capNet = capacity ? capacity.contracts - capCost : 0n
+  const fullTarget = capacity && loss ? size(levels, { ...capLimits, loss }) : null
+  const sliderMax = fullTarget ? Number(fullTarget.cost + fullTarget.fees) / 1e6 : 0
+  const capBps = loss && loss > 0n ? capNet * 10000n / loss : 0n
 
-  const sizingReason=!plan
-    ?'Suitability or order-book evidence pending'
-    :plan.warning
-      ?'Venue minimum ($5) would overhedge this scenario'
-      :!plan.contracts
-        ?'Below the $5 venue minimum order'
-        :plan.contracts===capacity?.contracts
-          ?'Limited by visible order-book depth'
-          :plan.estimatedCoverageBps<plan.targetBps
-            ?'Capped by your spending budget and contract increments'
-            :plan.excessNetPayout>0n
-              ?'Target reached to contract precision'
-              :'Target offset attainable under displayed assumptions'
+  const sizingReason = !plan
+    ? 'Suitability or order-book evidence pending'
+    : plan.warning
+      ? 'Venue minimum ($5) would overhedge this scenario'
+      : !plan.contracts
+        ? 'Below the $5 venue minimum order'
+        : plan.contracts === capacity?.contracts
+          ? 'Limited by visible order-book depth'
+          : plan.estimatedCoverageBps < plan.targetBps
+            ? 'Capped by your spending budget and contract increments'
+            : plan.excessNetPayout > 0n
+              ? 'Target reached to contract precision'
+              : 'Target offset attainable under displayed assumptions'
 
-  const observationPrice=selectedRule?.kind==='touch'?positive(extremeInput):exit
-  const pathValid=selectedRule?.kind!=='touch'||Boolean(observationPrice&&exit&&(selectedRule.down?observationPrice<=exit:observationPrice>=exit))
-  const customRow=exposureInput&&plan&&selectedRule&&selectedSide&&exit&&pathValid
-    ?scenario(
+  const observationPrice = selectedRule?.kind === 'touch' ? positive(extremeInput) : exit
+  const pathValid = selectedRule?.kind !== 'touch' || Boolean(observationPrice && exit && (selectedRule.down ? observationPrice <= exit : observationPrice >= exit))
+  const customRow = exposureInput && plan && selectedRule && selectedSide && exit && pathValid
+    ? scenario(
       exposureInput,
       exit,
       plan,
-      outcome(selectedRule,selectedSide,{price:observationPrice,complete:true,priorTouch:isFixture?'unknown':evidence!.result.horizon.priorTouch}),
+      outcome(selectedRule, selectedSide, { price: observationPrice, complete: true, priorTouch: isFixture ? 'unknown' : evidence!.result.horizon.priorTouch }),
       'Selected closing price'
     )
-    :null
-  const win=exposureInput&&plan&&ap?scenario(exposureInput,ap,plan,true,'Conditional win'):null
-  const lose=exposureInput&&plan&&ap?scenario(exposureInput,ap,plan,false,'Conditional loss'):null
+    : null
+  const win = exposureInput && plan && ap ? scenario(exposureInput, ap, plan, true, 'Conditional win') : null
+  const lose = exposureInput && plan && ap ? scenario(exposureInput, ap, plan, false, 'Conditional loss') : null
 
-  const scenarioTriggersMarket=Boolean(
-    selectedRule&&selectedSide&&ap&&outcome(selectedRule,selectedSide,{price:ap,complete:true,priorTouch:'no'})===true
+  const scenarioTriggersMarket = Boolean(
+    selectedRule && selectedSide && ap && outcome(selectedRule, selectedSide, { price: ap, complete: true, priorTouch: 'no' }) === true
   )
 
-  const adverseHint=!ap
-    ?'Enter a positive '+activeAsset+' price.'
-    :down?'For a long position, enter a price below the current reference.'
-      :'For a short position, enter a price above the current reference.'
+  const adverseHint = !ap
+    ? 'Enter a positive ' + activeAsset + ' price.'
+    : down ? 'For a long position, enter a price below the current reference.'
+      : 'For a short position, enter a price above the current reference.'
 
-  const inJourney=view==='position'||view==='options'||view==='plan'||view==='summary'
-  const stageNum=view==='position'?1:view==='options'?2:view==='plan'?3:4
+  const inJourney = view === 'position' || view === 'options' || view === 'plan' || view === 'summary'
+  const stageNum = view === 'position' ? 1 : view === 'options' ? 2 : view === 'plan' ? 3 : 4
 
-  function openPlanFor(id:string){
+  function openPlanFor(id: string) {
     setMarketId(id)
     setClosingInput('')
     setExtremeInput('')
@@ -575,25 +575,19 @@ export default function Page(){
           <a
             className="brand"
             href="#entry"
-            onClick={ev=>{ev.preventDefault();go('entry')}}
+            onClick={ev => { ev.preventDefault(); go('entry') }}
           >
-            <img src="/wallet-icon.svg" alt=""/>
+            <img src="/wallet-icon.svg" alt="" />
             <span>EventShield</span>
           </a>
           <span className="headerline">Perpetual downside &amp; event protection</span>
           <div className="header-actions">
             <ThemeToggle/>
-            <button
-              type="button"
-              className={view==='wallet'?'header-link active':'header-link'}
-              aria-label={view==='wallet'?'Back to journey':'Wallet & activity'}
-              onClick={()=>go(view==='wallet'?lastJourneyView:'wallet')}
-            >
-              <span className="header-link-full">{view==='wallet'?'← Back to journey':'Wallet & activity'}</span>
-              <span className="header-link-short">{view==='wallet'?'← Back':'Activity'}</span>
-              {owner&&view!=='wallet'&&<span className="dot" aria-hidden="true"/>}
-            </button>
-            <Wallet onAccount={accountChanged}/>
+            <Wallet
+              onAccount={accountChanged}
+              activityOpen={view === 'wallet'}
+              onOpenActivity={() => go(view === 'wallet' ? lastJourneyView : 'wallet')}
+            />
           </div>
         </div>
       </header>
@@ -602,7 +596,7 @@ export default function Page(){
         {/* =================================================================
             ENTRY VIEW — Two obvious starting choices, zero tab clutter
             ================================================================= */}
-        {view==='entry'&&(
+        {view === 'entry' && (
           <section className="entry-card">
             <div className="status-row">
               <span className="status-chip live">Live Solana mainnet data</span>
@@ -628,7 +622,7 @@ export default function Page(){
                 <h2>Use my actual position</h2>
                 <p>Connect your Solana wallet to load real Phoenix perpetual positions and read-only token holdings. Connecting never enables live trading.</p>
                 <button type="button" className="secondary-strong" onClick={startWalletFlow}>
-                  {owner?'Continue with connected wallet →':'Connect wallet & load positions →'}
+                  {owner ? 'Continue with connected wallet →' : 'Connect wallet & load positions →'}
                 </button>
               </div>
             </div>
@@ -655,8 +649,8 @@ export default function Page(){
               <button type="button" className="text-link" onClick={startInspectFlow}>
                 Or inspect a public Phoenix trader address
               </button>
-              {owner&&(
-                <button type="button" className="text-link" onClick={()=>go('wallet')}>
+              {owner && (
+                <button type="button" className="text-link" onClick={() => go('wallet')}>
                   View wallet holdings &amp; activity
                 </button>
               )}
@@ -667,55 +661,55 @@ export default function Page(){
         {/* =================================================================
             3-STAGE PRIMARY JOURNEY STEPPER & STICKY POSITION SUMMARY
             ================================================================= */}
-        {inJourney&&(
+        {inJourney && (
           <>
             <nav className="stepper" aria-label="Protection journey">
               <button
                 type="button"
-                className={stageNum===1?'step-btn current':stageNum>1?'step-btn done':'step-btn'}
-                aria-current={stageNum===1?'step':undefined}
-                onClick={()=>go('position')}
+                className={stageNum === 1 ? 'step-btn current' : stageNum > 1 ? 'step-btn done' : 'step-btn'}
+                aria-current={stageNum === 1 ? 'step' : undefined}
+                onClick={() => go('position')}
               >
                 <span className="step-num">1</span>
                 <span>Your position</span>
               </button>
               <button
                 type="button"
-                className={stageNum===2?'step-btn current':stageNum>2?'step-btn done':'step-btn'}
-                aria-current={stageNum===2?'step':undefined}
+                className={stageNum === 2 ? 'step-btn current' : stageNum > 2 ? 'step-btn done' : 'step-btn'}
+                aria-current={stageNum === 2 ? 'step' : undefined}
                 disabled={!validPosition}
-                onClick={()=>go('options')}
+                onClick={() => go('options')}
               >
                 <span className="step-num">2</span>
                 <span>Protection options</span>
               </button>
               <button
                 type="button"
-                className={stageNum===3?'step-btn current':stageNum>3?'step-btn done':'step-btn'}
-                aria-current={stageNum===3?'step':undefined}
-                disabled={!validPosition||!selectedMarket}
-                onClick={()=>go('plan')}
+                className={stageNum === 3 ? 'step-btn current' : stageNum > 3 ? 'step-btn done' : 'step-btn'}
+                aria-current={stageNum === 3 ? 'step' : undefined}
+                disabled={!validPosition || !selectedMarket}
+                onClick={() => go('plan')}
               >
                 <span className="step-num">3</span>
                 <span>Your protection plan</span>
               </button>
             </nav>
 
-            {stageNum>1&&validPosition&&(
+            {stageNum > 1 && validPosition && (
               <div className="position-bar" role="region" aria-label="Active position summary">
                 <div className="position-bar-main">
-                  <span className={isObserved?'status-chip live':'status-chip sim'}>
-                    {isObserved?'Observed wallet position':'Simulated position'}
+                  <span className={isObserved ? 'status-chip live' : 'status-chip sim'}>
+                    {isObserved ? 'Observed wallet position' : 'Simulated position'}
                   </span>
                   <strong>{activeQty} {activeAsset} {activeSide}</strong>
                   <span className="pos-sep">·</span>
-                  <span>{portfolioMetrics?money(portfolioMetrics.notional):'—'} exposure</span>
+                  <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure</span>
                   <span className="pos-sep">·</span>
                   <span>
-                    If {activeAsset} {down?'falls':'rises'} to <b>{money(ap)}</b>: <b className="loss-inline">−{money(loss)}</b>
+                    If {activeAsset} {down ? 'falls' : 'rises'} to <b>{money(ap)}</b>: <b className="loss-inline">−{money(loss)}</b>
                   </span>
                 </div>
-                <button type="button" className="secondary small-btn" onClick={()=>go('position')}>
+                <button type="button" className="secondary small-btn" onClick={() => go('position')}>
                   Edit position
                 </button>
               </div>
@@ -726,7 +720,7 @@ export default function Page(){
         {/* =================================================================
             STAGE 1 — YOUR POSITION
             ================================================================= */}
-        {view==='position'&&(
+        {view === 'position' && (
           <div className="stage-stack">
             <div className="stage-head">
               <div>
@@ -736,22 +730,22 @@ export default function Page(){
               <div className="source-switch" role="group" aria-label="Position source">
                 <button
                   type="button"
-                  aria-pressed={sourceMode==='sample'}
-                  onClick={()=>{setSourceMode('sample');setPositionKey('')}}
+                  aria-pressed={sourceMode === 'sample'}
+                  onClick={() => { setSourceMode('sample'); setPositionKey('') }}
                 >
                   Sample / What-if
                 </button>
                 <button
                   type="button"
-                  aria-pressed={sourceMode==='wallet'}
+                  aria-pressed={sourceMode === 'wallet'}
                   onClick={startWalletFlow}
                 >
                   My wallet
                 </button>
                 <button
                   type="button"
-                  aria-pressed={sourceMode==='inspect'}
-                  onClick={()=>{setSourceMode('inspect');setPositionKey('')}}
+                  aria-pressed={sourceMode === 'inspect'}
+                  onClick={() => { setSourceMode('inspect'); setPositionKey('') }}
                 >
                   Inspect trader
                 </button>
@@ -759,25 +753,25 @@ export default function Page(){
             </div>
 
             {/* Public Trader Inspection Input */}
-            {sourceMode==='inspect'&&(
+            {sourceMode === 'inspect' && (
               <section className="card">
                 <h2>Inspect a public Phoenix trader</h2>
                 <p className="subtle">Enter any Solana public authority to load their read-only Phoenix perpetual positions.</p>
                 <div className="controls">
                   <label>
                     Public trader authority
-                    <input value={authority} onChange={ev=>setAuthority(ev.target.value)} placeholder="Solana public address"/>
+                    <input value={authority} onChange={ev => setAuthority(ev.target.value)} placeholder="Solana public address" />
                   </label>
                 </div>
                 <div className="btn-row">
-                  <button type="button" className="primary" onClick={()=>setInspection(authority)}>
+                  <button type="button" className="primary" onClick={() => setInspection(authority)}>
                     Load positions
                   </button>
                   <button
                     type="button"
                     className="secondary"
-                    onClick={()=>{
-                      const addr='BJsbrDPdpxvzP35TYJ7gmrcumqxVSqwDeEb4Gg3aV4Ax'
+                    onClick={() => {
+                      const addr = 'BJsbrDPdpxvzP35TYJ7gmrcumqxVSqwDeEb4Gg3aV4Ax'
                       setAuthority(addr)
                       setInspection(addr)
                     }}
@@ -789,7 +783,7 @@ export default function Page(){
             )}
 
             {/* Connected Wallet Holdings + Phoenix Perpetual Positions */}
-            {sourceMode==='wallet'&&owner&&(
+            {sourceMode === 'wallet' && owner && (
               <WalletHoldings
                 owner={owner}
                 balances={balances.data}
@@ -799,37 +793,37 @@ export default function Page(){
               />
             )}
 
-            {sourceMode!=='sample'&&(
+            {sourceMode !== 'sample' && (
               <section className="card">
                 <div className="card-head">
                   <div>
-                    <h2>Phoenix perpetual positions · {sourceMode==='wallet'?'Connected wallet':'Read-only inspection'}</h2>
-                    {trader.data&&<p className="subtle">Verified at slot {trader.data.slot}</p>}
+                    <h2>Phoenix perpetual positions · {sourceMode === 'wallet' ? 'Connected wallet' : 'Read-only inspection'}</h2>
+                    {trader.data && <p className="subtle">Verified at slot {trader.data.slot}</p>}
                   </div>
-                  <button type="button" className="secondary small-btn" onClick={()=>setRefresh(x=>x+1)}>
+                  <button type="button" className="secondary small-btn" onClick={() => setRefresh(x => x + 1)}>
                     ↻ Refresh
                   </button>
                 </div>
 
-                {!person?(
+                {!person ? (
                   <div>
                     <p className="subtle">
-                      {sourceMode==='wallet'
-                        ?'Connect Phantom or Solflare to check for open Phoenix perpetual positions.'
-                        :'Enter a public trader authority above to inspect positions.'}
+                      {sourceMode === 'wallet'
+                        ? 'Connect Phantom or Solflare to check for open Phoenix perpetual positions.'
+                        : 'Enter a public trader authority above to inspect positions.'}
                     </p>
-                    {sourceMode==='wallet'&&(
+                    {sourceMode === 'wallet' && (
                       <div className="btn-row">
                         <button type="button" className="primary" onClick={openPicker}>Connect wallet</button>
                         <button type="button" className="secondary" onClick={startSampleFlow}>Use a sample position instead</button>
                       </div>
                     )}
                   </div>
-                ):trader.error?(
+                ) : trader.error ? (
                   <p role="alert" className="warning">{trader.error}</p>
-                ):!trader.data?(
+                ) : !trader.data ? (
                   <p className="subtle">Loading Phoenix trader state…</p>
-                ):allPositions.length===0?(
+                ) : allPositions.length === 0 ? (
                   <div className="empty-state-box">
                     <p><strong>No active Phoenix perpetual positions found for this wallet.</strong></p>
                     <p className="subtle">
@@ -840,33 +834,33 @@ export default function Page(){
                         Start a manual what-if position →
                       </button>
                     </div>
-                    {sourceMode==='wallet'&&owner&&(
+                    {sourceMode === 'wallet' && owner && (
                       <details className="advanced-setup">
                         <summary>Advanced: Phoenix account registration inspection</summary>
                         <p className="subtle">Inspect unsigned Phoenix trader registration terms. Live execution remains disabled.</p>
-                        <CollateralReview owner={owner}/>
+                        <CollateralReview owner={owner} />
                       </details>
                     )}
                   </div>
-                ):(
+                ) : (
                   <div className="position-picker">
                     <p className="subtle">Select the real Phoenix position you want to protect:</p>
-                    {trader.data.accounts.map(acc=>(
+                    {trader.data.accounts.map(acc => (
                       <div key={acc.index} className="subaccount-block">
                         <small>
-                          Subaccount {acc.index} · Collateral equity {acc.equity?.ui??'unavailable'} · Withdrawable {acc.withdrawable?.ui??'unavailable'}
+                          Subaccount {acc.index} · Collateral equity {acc.equity?.ui ?? 'unavailable'} · Withdrawable {acc.withdrawable?.ui ?? 'unavailable'}
                         </small>
                         <div className="position-cards">
-                          {acc.positions.map(row=>{
-                            const key=acc.index+'-'+row.source.symbol
-                            const active=positionKey===key
+                          {acc.positions.map(row => {
+                            const key = acc.index + '-' + row.source.symbol
+                            const active = positionKey === key
                             return (
                               <button
                                 key={key}
                                 type="button"
-                                className={active?'pos-select-card active':'pos-select-card'}
+                                className={active ? 'pos-select-card active' : 'pos-select-card'}
                                 aria-pressed={active}
-                                onClick={()=>{
+                                onClick={() => {
                                   setPositionKey(key)
                                   setManualRef(null)
                                   setEntryInput(null)
@@ -874,7 +868,7 @@ export default function Page(){
                                   setMarketId('')
                                 }}
                               >
-                                <strong>{row.source.symbol} · {row.normalized?.units??row.source.basePositionLots+' lots'}</strong>
+                                <strong>{row.source.symbol} · {row.normalized?.units ?? row.source.basePositionLots + ' lots'}</strong>
                                 <span>Notional {usd(row.normalized?.notional)} · Unrealized PnL {usd(row.normalized?.unrealized)}</span>
                               </button>
                             )
@@ -888,12 +882,12 @@ export default function Page(){
             )}
 
             {/* Simulated / What-If Position Form */}
-            {sourceMode==='sample'&&(
+            {sourceMode === 'sample' && (
               <section className="card">
                 <div className="status-row">
                   <span className="status-chip sim">Simulated position</span>
-                  <span className={ref.data&&!manualRef?'status-chip live':'status-chip sim'}>
-                    {manualRef?'Custom reference price':ref.data?'Live Phoenix '+activeAsset+' price':'Simulated fallback price'}
+                  <span className={ref.data && !manualRef ? 'status-chip live' : 'status-chip sim'}>
+                    {manualRef ? 'Custom reference price' : ref.data ? 'Live Phoenix ' + activeAsset + ' price' : 'Simulated fallback price'}
                   </span>
                   <span className="status-chip warn">No wallet required · Execution disabled</span>
                 </div>
@@ -908,7 +902,7 @@ export default function Page(){
                     <select
                       aria-label="Asset"
                       value={asset}
-                      onChange={ev=>switchAsset(ev.target.value as SupportedAsset)}
+                      onChange={ev => switchAsset(ev.target.value as SupportedAsset)}
                     >
                       <option value="BTC">BTC — Live Phoenix + Verified Jupiter hedges</option>
                       <option value="ETH">ETH — Live Phoenix risk simulation</option>
@@ -920,8 +914,8 @@ export default function Page(){
                     <select
                       aria-label="Direction"
                       value={side}
-                      onChange={ev=>{
-                        setSide(ev.target.value as 'long'|'short')
+                      onChange={ev => {
+                        setSide(ev.target.value as 'long' | 'short')
                         setAdverseInput('')
                         setClosingInput('')
                         setMarketId('')
@@ -938,26 +932,26 @@ export default function Page(){
                       min="0"
                       step="any"
                       value={qty}
-                      onChange={ev=>setQty(ev.target.value)}
+                      onChange={ev => setQty(ev.target.value)}
                     />
                   </label>
                 </div>
 
                 <div className="presets-inline">
                   <span className="subtle">Quick size:</span>
-                  {ASSET_CONFIG[asset].presets.map(preset=>(
+                  {ASSET_CONFIG[asset].presets.map(preset => (
                     <button
                       key={preset}
                       type="button"
-                      className={qty===preset?'chip-btn active':'chip-btn'}
-                      onClick={()=>setQty(preset)}
+                      className={qty === preset ? 'chip-btn active' : 'chip-btn'}
+                      onClick={() => setQty(preset)}
                     >
                       {preset} {asset}
                     </button>
                   ))}
                 </div>
 
-                {!cfg.verifiedHedges&&(
+                {!cfg.verifiedHedges && (
                   <p className="warning">
                     <strong>{asset} risk simulation mode:</strong> Live Phoenix {asset} pricing is used to calculate exposure and scenario loss. Verified direct Jupiter prediction hedges are currently BTC-only; Stage 2 will provide clearly labeled simulated {asset} practice contracts.
                   </p>
@@ -976,7 +970,7 @@ export default function Page(){
                         min="0"
                         step="any"
                         value={entry}
-                        onChange={ev=>setEntryInput(ev.target.value)}
+                        onChange={ev => setEntryInput(ev.target.value)}
                       />
                     </label>
                     <label>
@@ -986,57 +980,57 @@ export default function Page(){
                         min="0"
                         step="any"
                         value={reference}
-                        onChange={ev=>{
-                          if(entryInput===null)setEntryInput(observedEntryPrice||liveRefDefault)
+                        onChange={ev => {
+                          if (entryInput === null) setEntryInput(observedEntryPrice || liveRefDefault)
                           setManualRef(ev.target.value)
                         }}
                       />
                     </label>
                     <label>
                       Assumed leverage (×)
-                      <input type="number" min="1" step="any" value={leverage} onChange={ev=>setLeverage(ev.target.value)}/>
+                      <input type="number" min="1" step="any" value={leverage} onChange={ev => setLeverage(ev.target.value)} />
                     </label>
                   </div>
                   <p className="subtle">
-                    Assumed initial margin {portfolioMetrics&&bank?money(portfolioMetrics.notional*1000000n/bank):'unknown'}. Perpetual losses can exceed margin; liquidation depends on actual account collateral.
+                    Assumed initial margin {portfolioMetrics && bank ? money(portfolioMetrics.notional * 1000000n / bank) : 'unknown'}. Perpetual losses can exceed margin; liquidation depends on actual account collateral.
                   </p>
                 </details>
               </section>
             )}
 
             {/* Adverse Price Scenario + Modeled Loss (shown whenever a valid simulated OR real position exists) */}
-            {(sourceMode==='sample'||isObserved)&&(
+            {(sourceMode === 'sample' || isObserved) && (
               <section className="card">
                 <h2>What price move worries you?</h2>
                 <p className="subtle">
                   Select an adverse move from the current {activeAsset} reference ({money(r)}
-                  {ref.data&&!manualRef?' · observed '+new Date(ref.data.at).toLocaleTimeString():''}).
+                  {ref.data && !manualRef ? ' · observed ' + new Date(ref.data.at).toLocaleTimeString() : ''}).
                 </p>
 
                 <div className="presets">
-                  {[2,5,8,10,20].map(n=>(
+                  {[2, 5, 8, 10, 20].map(n => (
                     <button
                       type="button"
                       key={n}
-                      className={Math.abs(pct-n)<0.05?'chip-btn active':'chip-btn'}
-                      aria-pressed={Math.abs(pct-n)<0.05}
-                      onClick={()=>selectMove(n)}
+                      className={Math.abs(pct - n) < 0.05 ? 'chip-btn active' : 'chip-btn'}
+                      aria-pressed={Math.abs(pct - n) < 0.05}
+                      onClick={() => selectMove(n)}
                     >
-                      {down?'−':'+'}{n}%
+                      {down ? '−' : '+'}{n}%
                     </button>
                   ))}
                 </div>
 
                 <div className="scenario-inputs">
                   <label>
-                    Adverse move (% {down?'drop':'rally'})
+                    Adverse move (% {down ? 'drop' : 'rally'})
                     <input
                       type="range"
                       min="0.5"
-                      max={Math.max(25,Math.ceil(pct))}
+                      max={Math.max(25, Math.ceil(pct))}
                       step="0.5"
-                      value={Math.max(0.5,pct)}
-                      onChange={ev=>selectMove(Number(ev.target.value))}
+                      value={Math.max(0.5, pct)}
+                      onChange={ev => selectMove(Number(ev.target.value))}
                     />
                   </label>
                   <label>
@@ -1046,21 +1040,21 @@ export default function Page(){
                       min="0"
                       step="any"
                       value={adversePrice}
-                      onChange={ev=>setAdverseInput(ev.target.value)}
+                      onChange={ev => setAdverseInput(ev.target.value)}
                     />
                   </label>
                 </div>
 
                 <div className="trade-banner">
                   <div>
-                    <small>{isObserved?'Your observed':'Your simulated'} {activeAsset} {activeSide}</small>
-                    <b>{portfolioMetrics?money(portfolioMetrics.notional):'—'} exposure</b>
-                    <span>{activeQty||'—'} {activeAsset} · Reference {money(r)}</span>
+                    <small>{isObserved ? 'Your observed' : 'Your simulated'} {activeAsset} {activeSide}</small>
+                    <b>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure</b>
+                    <span>{activeQty || '—'} {activeAsset} · Reference {money(r)}</span>
                   </div>
                   <div>
-                    <small>If {activeAsset} {down?'falls':'rises'} to {money(ap)}</small>
-                    <b>{loss&&loss>0n?'−'+money(loss)+' modeled loss':adverseHint}</b>
-                    <span>{loss&&loss>0n?'Potential unprotected loss from current reference':'Enter an adverse price to continue'}</span>
+                    <small>If {activeAsset} {down ? 'falls' : 'rises'} to {money(ap)}</small>
+                    <b>{loss && loss > 0n ? '−' + money(loss) + ' modeled loss' : adverseHint}</b>
+                    <span>{loss && loss > 0n ? 'Potential unprotected loss from current reference' : 'Enter an adverse price to continue'}</span>
                   </div>
                 </div>
 
@@ -1069,8 +1063,8 @@ export default function Page(){
                     type="button"
                     className="primary primary-lg"
                     disabled={!validPosition}
-                    onClick={()=>{
-                      setAnchor(Number(reference)||cfg.fallbackPrice)
+                    onClick={() => {
+                      setAnchor(Number(reference) || cfg.fallbackPrice)
                       go('options')
                     }}
                   >
@@ -1085,29 +1079,29 @@ export default function Page(){
         {/* =================================================================
             STAGE 2 — PROTECTION OPTIONS
             ================================================================= */}
-        {view==='options'&&(
+        {view === 'options' && (
           <div className="stage-stack">
             <div className="stage-head">
               <div>
                 <small className="eyebrow">STAGE 2 OF 3</small>
                 <h1>
-                  You&apos;re {isObserved?'holding':'modeling'} a {activeAsset} {activeSide}.
+                  You&apos;re {isObserved ? 'holding' : 'modeling'} a {activeAsset} {activeSide}.
                 </h1>
                 <p className="lead-sub">
-                  Here are prediction markets that may help protect against {activeAsset} {down?'falling':'rising'} to {money(ap)} (−{money(loss)} modeled loss).
+                  Here are prediction markets that may help protect against {activeAsset} {down ? 'falling' : 'rising'} to {money(ap)} (−{money(loss)} modeled loss).
                 </p>
               </div>
-              <button type="button" className="secondary small-btn" onClick={()=>setRefresh(x=>x+1)}>
+              <button type="button" className="secondary small-btn" onClick={() => setRefresh(x => x + 1)}>
                 ↻ Refresh markets
               </button>
             </div>
 
             {/* Direct BTC Hedge Candidates (Live Jupiter — verified in Stage 3) */}
-            {cfg.verifiedHedges?(
+            {cfg.verifiedHedges ? (
               <section className="card">
                 <div className="card-head">
                   <div>
-                    <h2>Direct BTC hedge candidates ({down?'Downside':'Upside'})</h2>
+                    <h2>Direct BTC hedge candidates ({down ? 'Downside' : 'Upside'})</h2>
                     <p className="subtle">
                       Live open Jupiter markets with BTC/USDT price rules aligned with your {activeSide}. A contract is labeled a <strong>Verified direct hedge</strong> only after it passes Binance observation history, live order-book depth, and suitability checks in Stage 3.
                     </p>
@@ -1118,7 +1112,7 @@ export default function Page(){
                 <div className="controls">
                   <label>
                     Sort options
-                    <select value={sort} onChange={ev=>setSort(ev.target.value as 'match'|'expiry')}>
+                    <select value={sort} onChange={ev => setSort(ev.target.value as 'match' | 'expiry')}>
                       <option value="match">Best match for scenario</option>
                       <option value="expiry">Soonest expiry</option>
                     </select>
@@ -1128,93 +1122,93 @@ export default function Page(){
                     <input
                       placeholder="Search price threshold or title"
                       value={filter}
-                      onChange={ev=>setFilter(ev.target.value)}
+                      onChange={ev => setFilter(ev.target.value)}
                     />
                   </label>
                 </div>
 
-                {markets.error&&<p role="alert" className="warning">{markets.error}</p>}
-                {!markets.data&&!markets.error&&<p className="subtle">Loading live Jupiter markets…</p>}
+                {markets.error && <p role="alert" className="warning">{markets.error}</p>}
+                {!markets.data && !markets.error && <p className="subtle">Loading live Jupiter markets…</p>}
 
-                {markets.data&&filteredDirect.length===0&&(
+                {markets.data && filteredDirect.length === 0 && (
                   <div className="empty-state-box">
                     <p><strong>No live BTC market matches this exact direction and filter right now.</strong></p>
                     <p className="subtle">
                       EventShield only lists live markets whose exact Binance BTC/USDT price rules align with your position. You can adjust your position or explore a clearly labeled simulated practice contract below.
                     </p>
                     <div className="btn-row">
-                      {filter&&<button type="button" className="secondary" onClick={()=>setFilter('')}>Clear filter</button>}
-                      <button type="button" className="secondary" onClick={()=>go('position')}>← Adjust position &amp; scenario</button>
+                      {filter && <button type="button" className="secondary" onClick={() => setFilter('')}>Clear filter</button>}
+                      <button type="button" className="secondary" onClick={() => go('position')}>← Adjust position &amp; scenario</button>
                     </div>
                   </div>
                 )}
 
                 <div className="market-grid">
-                  {filteredDirect.map(({market:m,rule,side:mSide,triggersAtScenario})=>{
-                    const rawQuote=mSide==='YES'?m.pricing?.buyYesPriceUsd:m.pricing?.buyNoPriceUsd
-                    const quoteMicro=rawQuote&&/^\d+$/.test(rawQuote)?BigInt(rawQuote):null
-                    const netPerContract=quoteMicro!==null&&quoteMicro<1_000_000n?1_000_000n-quoteMicro:null
-                    const verdict=assessed[m.marketId]
+                  {filteredDirect.map(({ market: m, rule, side: mSide, triggersAtScenario }) => {
+                    const rawQuote = mSide === 'YES' ? m.pricing?.buyYesPriceUsd : m.pricing?.buyNoPriceUsd
+                    const quoteMicro = rawQuote && /^\d+$/.test(rawQuote) ? BigInt(rawQuote) : null
+                    const netPerContract = quoteMicro !== null && quoteMicro < 1_000_000n ? 1_000_000n - quoteMicro : null
+                    const verdict = assessed[m.marketId]
                     return (
                       <article key={m.marketId} className="market-card">
                         <div className="market-card-top">
                           <div>
                             <div className="status-row">
-                              {verdict?(
-                                <span className={verdict.suitable?'status-chip live':'status-chip warn'}>
-                                  {verdict.suitable?'Verified direct hedge':'Unsuitable — not a verified hedge'}
+                              {verdict ? (
+                                <span className={verdict.suitable ? 'status-chip live' : 'status-chip warn'}>
+                                  {verdict.suitable ? 'Verified direct hedge' : 'Unsuitable — not a verified hedge'}
                                 </span>
-                              ):(
+                              ) : (
                                 <span className="status-chip sim">Suitability check runs next</span>
                               )}
-                              <span className={triggersAtScenario?'status-chip live':'status-chip sim'}>
-                                {triggersAtScenario?'Pays at your scenario price':'Triggers at '+money(rule.threshold)}
+                              <span className={triggersAtScenario ? 'status-chip live' : 'status-chip sim'}>
+                                {triggersAtScenario ? 'Pays at your scenario price' : 'Triggers at ' + money(rule.threshold)}
                               </span>
                               <span className="status-chip sim">
-                                {rule.kind==='touch'?'Touch market':'At expiry'} · Buy {mSide}
+                                {rule.kind === 'touch' ? 'Touch market' : 'At expiry'} · Buy {mSide}
                               </span>
                             </div>
-                            <h3>{formatMarketHeadline(m.title,rule,'BTC')}</h3>
+                            <h3>{formatMarketHeadline(m.title, rule, 'BTC')}</h3>
                           </div>
                           <div className="market-price">
                             <small>Indicative buy price</small>
-                            <b>{quoteMicro!==null?money(quoteMicro):'Check depth'}</b>
+                            <b>{quoteMicro !== null ? money(quoteMicro) : 'Check depth'}</b>
                           </div>
                         </div>
 
                         <dl className="market-facts">
                           <div>
                             <dt>What must happen to pay</dt>
-                            <dd>{explainTrigger(rule,mSide,Number(m.closeTime),'BTC')}</dd>
+                            <dd>{explainTrigger(rule, mSide, Number(m.closeTime), 'BTC')}</dd>
                           </div>
                           <div>
                             <dt>Why it&apos;s relevant</dt>
                             <dd>
                               {triggersAtScenario
-                                ?'Directly aligned with your BTC '+activeSide+'—this contract pays $1 per contract if BTC reaches your '+money(ap)+' scenario.'
-                                :'Directionally aligned with your BTC '+activeSide+', but requires BTC to reach '+money(rule.threshold)+' (beyond your current '+money(ap)+' scenario).'}
+                                ? 'Directly aligned with your BTC ' + activeSide + '—this contract pays $1 per contract if BTC reaches your ' + money(ap) + ' scenario.'
+                                : 'Directionally aligned with your BTC ' + activeSide + ', but requires BTC to reach ' + money(rule.threshold) + ' (beyond your current ' + money(ap) + ' scenario).'}
                             </dd>
                           </div>
                           <div>
                             <dt>Indicative cost &amp; payout</dt>
                             <dd>
-                              {quoteMicro!==null&&netPerContract!==null
-                                ?'Listed at '+money(quoteMicro)+' per contract (potential '+money(netPerContract)+' net gain per contract before fees). Exact liquidity and $5 minimum checked next.'
-                                :'Live order-book depth, exact cost, and $5 minimum will be checked when you evaluate this hedge.'}
+                              {quoteMicro !== null && netPerContract !== null
+                                ? 'Listed at ' + money(quoteMicro) + ' per contract (potential ' + money(netPerContract) + ' net gain per contract before fees). Exact liquidity and $5 minimum checked next.'
+                                : 'Live order-book depth, exact cost, and $5 minimum will be checked when you evaluate this hedge.'}
                             </dd>
                           </div>
                           <div>
                             <dt>Eligibility checks</dt>
                             <dd>
-                              {verdict?verdict.summary:'BTC price rule matched · Binance observation history, live depth & suitability verified in Stage 3.'}{' '}
+                              {verdict ? verdict.summary : 'BTC price rule matched · Binance observation history, live depth & suitability verified in Stage 3.'}{' '}
                               <small className="muted-id">ID: {m.marketId}</small>
                             </dd>
                           </div>
                         </dl>
 
                         <div className="market-card-actions">
-                          <button type="button" className="primary" onClick={()=>openPlanFor(m.marketId)}>
-                            {verdict&&!verdict.suitable?'Review why unsuitable →':'Evaluate this hedge →'}
+                          <button type="button" className="primary" onClick={() => openPlanFor(m.marketId)}>
+                            {verdict && !verdict.suitable ? 'Review why unsuitable →' : 'Evaluate this hedge →'}
                           </button>
                         </div>
                       </article>
@@ -1222,7 +1216,7 @@ export default function Page(){
                   })}
                 </div>
               </section>
-            ):(
+            ) : (
               <section className="card">
                 <div className="status-row">
                   <span className="status-chip warn">BTC-only verified hedges</span>
@@ -1233,7 +1227,7 @@ export default function Page(){
                   EventShield uses live Phoenix prices for your {activeAsset} exposure, while verified direct Jupiter hedges and historical touch verification are currently BTC-only. You can practice sizing with simulated {activeAsset} contracts below, or switch back to BTC for live Jupiter markets.
                 </p>
                 <div className="btn-row">
-                  <button type="button" className="secondary" onClick={()=>{switchAsset('BTC');go('position')}}>
+                  <button type="button" className="secondary" onClick={() => { switchAsset('BTC'); go('position') }}>
                     Switch to BTC for live markets
                   </button>
                 </div>
@@ -1244,7 +1238,7 @@ export default function Page(){
             <section className="card">
               <div className="card-head">
                 <div>
-                  <h2>{cfg.verifiedHedges?'Or practice with a simulated BTC contract':'Simulated '+activeAsset+' practice contracts'}</h2>
+                  <h2>{cfg.verifiedHedges ? 'Or practice with a simulated BTC contract' : 'Simulated ' + activeAsset + ' practice contracts'}</h2>
                   <p className="subtle">
                     Use these simulated examples to learn how budget, target offset, and contract depth work—without relying on a live order book.
                   </p>
@@ -1253,17 +1247,17 @@ export default function Page(){
               </div>
 
               <div className="market-grid">
-                {simulatedContracts.map(m=>{
-                  const simRule=parseRule(m)!
-                  const paysAtScenario=Boolean(ap&&outcome(simRule,'YES',{price:ap,complete:true,priorTouch:'no'})===true)
+                {simulatedContracts.map(m => {
+                  const simRule = parseRule(m)!
+                  const paysAtScenario = Boolean(ap && outcome(simRule, 'YES', { price: ap, complete: true, priorTouch: 'no' }) === true)
                   return (
                     <article key={m.marketId} className="market-card sim-card">
                       <div className="market-card-top">
                         <div>
                           <div className="status-row">
                             <span className="status-chip sim">Simulated practice contract</span>
-                            <span className={paysAtScenario?'status-chip live':'status-chip sim'}>
-                              {paysAtScenario?'Pays at your scenario price':'Requires a larger move'}
+                            <span className={paysAtScenario ? 'status-chip live' : 'status-chip sim'}>
+                              {paysAtScenario ? 'Pays at your scenario price' : 'Requires a larger move'}
                             </span>
                           </div>
                           <h3>{m.title}</h3>
@@ -1284,7 +1278,7 @@ export default function Page(){
                         </div>
                       </dl>
                       <div className="market-card-actions">
-                        <button type="button" className="secondary-strong" onClick={()=>openPlanFor(m.marketId)}>
+                        <button type="button" className="secondary-strong" onClick={() => openPlanFor(m.marketId)}>
                           Practice with this contract →
                         </button>
                       </div>
@@ -1295,7 +1289,7 @@ export default function Page(){
             </section>
 
             {/* Research-Only Markets (Clearly separated, collapsed by default to eliminate clutter) */}
-            {cfg.verifiedHedges&&(
+            {cfg.verifiedHedges && (
               <section className="card">
                 <details>
                   <summary className="research-summary">
@@ -1311,21 +1305,21 @@ export default function Page(){
                       <input
                         placeholder="Search macro or catalyst markets"
                         value={researchFilter}
-                        onChange={ev=>setResearchFilter(ev.target.value)}
+                        onChange={ev => setResearchFilter(ev.target.value)}
                       />
                     </label>
                   </div>
-                  {filteredResearch.length===0?(
+                  {filteredResearch.length === 0 ? (
                     <p className="subtle">No additional open markets match this filter.</p>
-                  ):(
+                  ) : (
                     <div className="research-list">
-                      {filteredResearch.map(m=>(
+                      {filteredResearch.map(m => (
                         <details key={m.marketId} className="research-item">
                           <summary>
                             <span>{m.title}</span>
                             <span className="research-badge">Research only</span>
                           </summary>
-                          <p className="subtle">{m.rulesPrimary??'Resolution rules provided by Jupiter Prediction Markets.'}</p>
+                          <p className="subtle">{m.rulesPrimary ?? 'Resolution rules provided by Jupiter Prediction Markets.'}</p>
                           <p className="subtle">
                             Research only — not a verified hedge. Market ID: <code>{m.marketId}</code>
                           </p>
@@ -1342,42 +1336,42 @@ export default function Page(){
         {/* =================================================================
             STAGE 3 — YOUR PROTECTION PLAN
             ================================================================= */}
-        {view==='plan'&&(
+        {view === 'plan' && (
           <div className="stage-stack">
             <div className="stage-head">
               <div>
                 <small className="eyebrow">STAGE 3 OF 3</small>
                 <h1>Your protection plan</h1>
               </div>
-              <button type="button" className="secondary small-btn" onClick={()=>go('options')}>
+              <button type="button" className="secondary small-btn" onClick={() => go('options')}>
                 ← Choose another market
               </button>
             </div>
 
-            {!selectedMarket?(
+            {!selectedMarket ? (
               <section className="card">
                 <h2>No market selected yet</h2>
                 <p className="subtle">Pick a verified live BTC hedge or simulated practice contract to build your protection plan.</p>
-                <button type="button" className="primary" onClick={()=>go('options')}>
+                <button type="button" className="primary" onClick={() => go('options')}>
                   Browse protection options →
                 </button>
               </section>
-            ):(
+            ) : (
               <>
                 {/* Selected Market Header & Status */}
                 <section className="card">
                   <div className="status-row">
-                    <span className={isObserved?'status-chip live':'status-chip sim'}>
-                      {isObserved?'Observed wallet position':'Simulated position'}
+                    <span className={isObserved ? 'status-chip live' : 'status-chip sim'}>
+                      {isObserved ? 'Observed wallet position' : 'Simulated position'}
                     </span>
-                    <span className={isFixture?'status-chip sim':liveVerifiedSuitable?'status-chip live':evidence?'status-chip warn':'status-chip sim'}>
+                    <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : evidence ? 'status-chip warn' : 'status-chip sim'}>
                       {isFixture
-                        ?'Simulated practice contract — not a live hedge'
-                        :liveVerifiedSuitable
-                          ?'Verified direct hedge · Live indicative book'
-                          :evidence
-                            ?'Unsuitable — not a verified hedge'
-                            :'Checking suitability & live book…'}
+                        ? 'Simulated practice contract — not a live hedge'
+                        : liveVerifiedSuitable
+                          ? 'Verified direct hedge · Live indicative book'
+                          : evidence
+                            ? 'Unsuitable — not a verified hedge'
+                            : 'Checking suitability & live book…'}
                     </span>
                     <span className="status-chip warn">Hypothetical outcome · Execution disabled</span>
                     {evidenceRefreshing&&<span className="status-chip sim" role="status">Updating live book…</span>}
@@ -1386,25 +1380,25 @@ export default function Page(){
 
                   <div className="plan-market-head">
                     <div>
-                      <h2>{formatMarketHeadline(selectedMarket.title,selectedRule,activeAsset)}</h2>
+                      <h2>{formatMarketHeadline(selectedMarket.title, selectedRule, activeAsset)}</h2>
                       <p className="subtle">
-                        <strong>Buy {selectedSide??'—'}</strong>
+                        <strong>Buy {selectedSide ?? '—'}</strong>
                         {' · '}
-                        {levels[0]?money(levels[0].ask)+' per contract':evidence?'No active ask':'Checking order book…'}
+                        {levels[0] ? money(levels[0].ask) + ' per contract' : evidence ? 'No active ask' : 'Checking order book…'}
                         {' · '}
-                        {selectedRule?.kind==='touch'?'Touch market':'At expiry'}
+                        {selectedRule?.kind === 'touch' ? 'Touch market' : 'At expiry'}
                         {' · Ends '}
                         {formatDate(Number(selectedMarket.closeTime))}
                       </p>
                     </div>
-                    {!isFixture&&(
-                      <button type="button" className="secondary small-btn" onClick={()=>setRefresh(x=>x+1)}>
+                    {!isFixture && (
+                      <button type="button" className="secondary small-btn" onClick={() => setRefresh(x => x + 1)}>
                         ↻ Refresh quote
                       </button>
                     )}
                   </div>
 
-                  {selectedRule&&selectedSide&&!scenarioTriggersMarket&&(
+                  {selectedRule && selectedSide && !scenarioTriggersMarket && (
                     <div className="info-banner">
                       <p>
                         <strong>Scenario note:</strong> Your current adverse price ({money(ap)}) does not reach this contract&apos;s {money(selectedRule.threshold)} trigger threshold.
@@ -1412,8 +1406,8 @@ export default function Page(){
                       <button
                         type="button"
                         className="secondary small-btn"
-                        onClick={()=>{
-                          setAdverseInput(String(Number(selectedRule.threshold)/1e6))
+                        onClick={() => {
+                          setAdverseInput(String(Number(selectedRule.threshold) / 1e6))
                           setClosingInput('')
                         }}
                       >
@@ -1425,56 +1419,56 @@ export default function Page(){
                   <details className="subtle-details">
                     <summary>Resolution rules, verification &amp; order-book depth</summary>
                     <p className="subtle">
-                      {'displayRules' in (selectedSim??{})?(selectedSim as {displayRules:string}).displayRules:selectedMarket.rulesPrimary}
+                      {'displayRules' in (selectedSim ?? {}) ? (selectedSim as { displayRules: string }).displayRules : selectedMarket.rulesPrimary}
                     </p>
-                    {!isFixture&&evidence?.history&&(
+                    {!isFixture && evidence?.history && (
                       <p className="subtle">
                         Observation history: <strong>{evidence.history.state}</strong>
-                        {evidence.history.reason?' · '+evidence.history.reason:''}
-                        {' · Verified through '+new Date(evidence.history.cutoff).toLocaleString()}
+                        {evidence.history.reason ? ' · ' + evidence.history.reason : ''}
+                        {' · Verified through ' + new Date(evidence.history.cutoff).toLocaleString()}
                       </p>
                     )}
-                    {levels.length>0?(
+                    {levels.length > 0 ? (
                       <p className="subtle">
-                        Order-book depth: {levels.map(l=>money(l.ask)+' × '+Number(l.size)/1e6+' contracts').join(' · ')}
+                        Order-book depth: {levels.map(l => money(l.ask) + ' × ' + Number(l.size) / 1e6 + ' contracts').join(' · ')}
                       </p>
-                    ):(
+                    ) : (
                       <p className="subtle">No buy-side liquidity levels returned.</p>
                     )}
-                    {!isFixture&&<p className="subtle">Market ID: <code>{selectedMarket.marketId}</code></p>}
+                    {!isFixture && <p className="subtle">Market ID: <code>{selectedMarket.marketId}</code></p>}
                   </details>
                 </section>
 
                 {/* Live Eligibility Gate — Clear, helpful explanation if unsuitable */}
-                {!isFixture&&(!evidence||!eligible||!fresh)?(
+                {!isFixture && (!evidence || !eligible || !fresh) ? (
                   <section className="card">
-                    {!evidence&&!observed.error?(
+                    {!evidence && !observed.error ? (
                       <p className="subtle">Checking live order-book depth and Binance historical eligibility…</p>
-                    ):(
+                    ) : (
                       <div className="unsuitable-box">
                         <span className="status-chip warn">Not suitable for protection</span>
                         <h2>This contract cannot be certified as a reliable hedge right now</h2>
-                        <p>{plainSuitabilityReason(evidence,observed.error||(!fresh?'Indicative order book is stale—refresh to check current depth.':undefined))}</p>
-                        {evidence?.result.quality.reasons.length?(
+                        <p>{plainSuitabilityReason(evidence, observed.error || (!fresh ? 'Indicative order book is stale—refresh to check current depth.' : undefined))}</p>
+                        {evidence?.result.quality.reasons.length ? (
                           <ul className="reason-list">
-                            {evidence.result.quality.reasons.map(reasonText=><li key={reasonText}>{reasonText}</li>)}
+                            {evidence.result.quality.reasons.map(reasonText => <li key={reasonText}>{reasonText}</li>)}
                           </ul>
-                        ):null}
+                        ) : null}
                         <div className="btn-row">
-                          <button type="button" className="primary" onClick={()=>go('options')}>
+                          <button type="button" className="primary" onClick={() => go('options')}>
                             ← Choose another market
                           </button>
-                          <button type="button" className="secondary" onClick={()=>setRefresh(x=>x+1)}>
+                          <button type="button" className="secondary" onClick={() => setRefresh(x => x + 1)}>
                             ↻ Re-check live book
                           </button>
-                          <button type="button" className="secondary" onClick={()=>go('position')}>
+                          <button type="button" className="secondary" onClick={() => go('position')}>
                             Edit position &amp; scenario
                           </button>
                         </div>
                       </div>
                     )}
                   </section>
-                ):(
+                ) : (
                   <>
                     {/* Unified Stage 3 Plan Card: Sizing Controls + Instant Live Preview + Prominent Review CTA */}
                     <section className="card">
@@ -1486,18 +1480,18 @@ export default function Page(){
                       <div className="sizing-modes" role="radiogroup" aria-label="Sizing method">
                         <button
                           type="button"
-                          className={sizingMode==='Budget'?'sizing-card active':'sizing-card'}
-                          aria-pressed={sizingMode==='Budget'}
-                          onClick={()=>setSizingMode('Budget')}
+                          className={sizingMode === 'Budget' ? 'sizing-card active' : 'sizing-card'}
+                          aria-pressed={sizingMode === 'Budget'}
+                          onClick={() => setSizingMode('Budget')}
                         >
                           <strong>I have a protection budget</strong>
                           <span>Set the maximum USD you&apos;re willing to spend on this hedge.</span>
                         </button>
                         <button
                           type="button"
-                          className={sizingMode==='Coverage'?'sizing-card active':'sizing-card'}
-                          aria-pressed={sizingMode==='Coverage'}
-                          onClick={()=>setSizingMode('Coverage')}
+                          className={sizingMode === 'Coverage' ? 'sizing-card active' : 'sizing-card'}
+                          aria-pressed={sizingMode === 'Coverage'}
+                          onClick={() => setSizingMode('Coverage')}
                         >
                           <strong>I want to cover part of my potential loss</strong>
                           <span>Pick what % of your −{money(loss)} modeled loss you want offset.</span>
@@ -1506,16 +1500,16 @@ export default function Page(){
 
                       <div className="controls">
                         <label>
-                          {sizingMode==='Budget'?'Protection budget (USD)':'Maximum budget cap (USD)'}
+                          {sizingMode === 'Budget' ? 'Protection budget (USD)' : 'Maximum budget cap (USD)'}
                           <input
                             type="number"
                             min="0"
                             step="any"
                             value={budget}
-                            onChange={ev=>setBudget(ev.target.value)}
+                            onChange={ev => setBudget(ev.target.value)}
                           />
                         </label>
-                        {sizingMode==='Coverage'&&(
+                        {sizingMode === 'Coverage' && (
                           <label>
                             Desired loss offset (%)
                             <input
@@ -1524,22 +1518,22 @@ export default function Page(){
                               max="100"
                               step="1"
                               value={target}
-                              onChange={ev=>setTarget(ev.target.value)}
+                              onChange={ev => setTarget(ev.target.value)}
                             />
                           </label>
                         )}
                       </div>
 
                       <label className="slider-label">
-                        {sizingMode==='Coverage'?'Desired loss offset slider (%)':'Protection budget slider ($)'}
+                        {sizingMode === 'Coverage' ? 'Desired loss offset slider (%)' : 'Protection budget slider ($)'}
                         <input
                           type="range"
-                          disabled={sizingMode==='Budget'&&!sliderMax}
-                          min={sizingMode==='Coverage'?1:0.01}
-                          step={sizingMode==='Coverage'?1:0.01}
-                          max={sizingMode==='Coverage'?100:Math.max(0.01,Math.ceil(sliderMax*100)/100)}
-                          value={sizingMode==='Coverage'?target:Math.min(Number(budget)||0,Math.ceil(sliderMax*100)/100)}
-                          onChange={ev=>(sizingMode==='Coverage'?setTarget:setBudget)(ev.target.value)}
+                          disabled={sizingMode === 'Budget' && !sliderMax}
+                          min={sizingMode === 'Coverage' ? 1 : 0.01}
+                          step={sizingMode === 'Coverage' ? 1 : 0.01}
+                          max={sizingMode === 'Coverage' ? 100 : Math.max(0.01, Math.ceil(sliderMax * 100) / 100)}
+                          value={sizingMode === 'Coverage' ? target : Math.min(Number(budget) || 0, Math.ceil(sliderMax * 100) / 100)}
+                          onChange={ev => (sizingMode === 'Coverage' ? setTarget : setBudget)(ev.target.value)}
                         />
                       </label>
 
@@ -1548,16 +1542,16 @@ export default function Page(){
                         <div className="controls">
                           <label>
                             Assumed fee (%)
-                            <input type="number" min="0" step="0.1" value={feePct} onChange={ev=>setFeePct(ev.target.value)}/>
+                            <input type="number" min="0" step="0.1" value={feePct} onChange={ev => setFeePct(ev.target.value)} />
                           </label>
                           <label>
                             Protection horizon (days)
-                            <input type="number" min="1" step="1" value={days} onChange={ev=>setDays(ev.target.value)}/>
+                            <input type="number" min="1" step="1" value={days} onChange={ev => setDays(ev.target.value)} />
                           </label>
                         </div>
                       </details>
 
-                      {win&&lose&&plan?(
+                      {win && lose && plan ? (
                         <div className="plan-preview-block">
                           <div className="hedge-bill">
                             <div className="bill-top">
@@ -1567,7 +1561,7 @@ export default function Page(){
                               </div>
                               <div className="bill-meta">
                                 <small>Contracts · Unused budget</small>
-                                <span>{Number(plan.contracts)/1e6} contracts · {money(budgetMicro!-win.outlay)} unused</span>
+                                <span>{Number(plan.contracts) / 1e6} contracts · {money(budgetMicro! - win.outlay)} unused</span>
                               </div>
                             </div>
 
@@ -1575,26 +1569,26 @@ export default function Page(){
                               <div>
                                 <small>Requested protection</small>
                                 <strong>
-                                  {sizingMode==='Coverage'
-                                    ?target+'% of '+money(loss)
-                                    :'Up to '+money(budgetMicro)+' budget'}
+                                  {sizingMode === 'Coverage'
+                                    ? target + '% of ' + money(loss)
+                                    : 'Up to ' + money(budgetMicro) + ' budget'}
                                 </strong>
                               </div>
                               <div>
                                 <small>Actual attainable protection</small>
                                 <strong>
-                                  {Number(plan.estimatedCoverageBps)/100}% ({money(win.hedge)} net offset)
+                                  {Number(plan.estimatedCoverageBps) / 100}% ({money(win.hedge)} net offset)
                                 </strong>
                               </div>
                             </div>
 
                             <p className="bill-reason"><strong>{sizingReason}</strong></p>
-                            {capacity&&(
+                            {capacity && (
                               <p>
-                                {isFixture?'Simulated depth':'Visible indicative depth'}: {Number(capacity.contracts)/1e6} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps)/100}% · Venue minimum $5.
+                                {isFixture ? 'Simulated depth' : 'Visible indicative depth'}: {Number(capacity.contracts) / 1e6} contracts · Max spend {money(capCost)} · Max attainable offset {Number(capBps) / 100}% · Venue minimum $5.
                               </p>
                             )}
-                            {budgetMicro&&budgetMicro>capCost&&capacity&&(
+                            {budgetMicro && budgetMicro > capCost && capacity && (
                               <p>Your budget exceeds visible depth. Additional spending cannot be filled against these levels.</p>
                             )}
                           </div>
@@ -1617,18 +1611,18 @@ export default function Page(){
                             </div>
                           </div>
 
-                          {plan.warning&&<p className="warning">{plan.warning}</p>}
-                          {plan.highPremium&&<p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
+                          {plan.warning && <p className="warning">{plan.warning}</p>}
+                          {plan.highPremium && <p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
 
                           <div className="stage-footer between plan-cta-bar">
-                            <button type="button" className="secondary" onClick={()=>go('options')}>
+                            <button type="button" className="secondary" onClick={() => go('options')}>
                               ← Compare other markets
                             </button>
                             <button
                               type="button"
                               className="primary primary-lg"
-                              disabled={!plan.contracts||plan.contracts<=0n}
-                              onClick={()=>go('summary')}
+                              disabled={!plan.contracts || plan.contracts <= 0n}
+                              onClick={() => go('summary')}
                             >
                               Review my protection plan →
                             </button>
@@ -1639,32 +1633,32 @@ export default function Page(){
                             <div className="controls">
                               <label>
                                 Test another closing price (USD)
-                                <input type="number" min="0" step="any" value={exitPrice} onChange={ev=>setClosingInput(ev.target.value)}/>
+                                <input type="number" min="0" step="any" value={exitPrice} onChange={ev => setClosingInput(ev.target.value)} />
                               </label>
-                              {selectedRule?.kind==='touch'&&(
+                              {selectedRule?.kind === 'touch' && (
                                 <label>
-                                  Binance window {selectedRule.down?'low':'high'} (USD)
-                                  <input type="number" min="0" step="any" value={extremeInput} onChange={ev=>setExtremeInput(ev.target.value)}/>
+                                  Binance window {selectedRule.down ? 'low' : 'high'} (USD)
+                                  <input type="number" min="0" step="any" value={extremeInput} onChange={ev => setExtremeInput(ev.target.value)} />
                                 </label>
                               )}
                             </div>
-                            {customRow?(
+                            {customRow ? (
                               <>
                                 <p className="subtle">
-                                  At {money(exit)}, the prediction <strong>{customRow.won?'pays out':'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
+                                  At {money(exit)}, the prediction <strong>{customRow.won ? 'pays out' : 'does not pay'}</strong>. Combined P&amp;L from reference: <strong>{money(customRow.combined)}</strong>.
                                 </p>
                                 <Chart rows={[
-                                  {name:'Adverse · pays',perp:String(win.perp),combined:String(win.combined)},
-                                  {name:'Adverse · no payout',perp:String(lose.perp),combined:String(lose.combined)},
-                                  {name:'Selected close',perp:String(customRow.perp),combined:String(customRow.combined)},
-                                ]}/>
+                                  { name: 'Adverse · pays', perp: String(win.perp), combined: String(win.combined) },
+                                  { name: 'Adverse · no payout', perp: String(lose.perp), combined: String(lose.combined) },
+                                  { name: 'Selected close', perp: String(customRow.perp), combined: String(customRow.combined) },
+                                ]} />
                               </>
-                            ):(
-                              <p className="subtle">Enter a valid closing price{selectedRule?.kind==='touch'?' and compatible window extreme':''} to plot the scenario.</p>
+                            ) : (
+                              <p className="subtle">Enter a valid closing price{selectedRule?.kind === 'touch' ? ' and compatible window extreme' : ''} to plot the scenario.</p>
                             )}
                           </details>
                         </div>
-                      ):(
+                      ) : (
                         <p role="status" className="subtle">
                           Enter a positive budget and valid offset to calculate your protection plan.
                         </p>
@@ -1680,7 +1674,7 @@ export default function Page(){
         {/* =================================================================
             COMPLETED SIMULATION SUMMARY + FUTURE LIVE EXECUTION PREVIEW
             ================================================================= */}
-        {view==='summary'&&(
+        {view === 'summary' && (
           <div className="stage-stack">
             <div className="stage-head">
               <div>
@@ -1690,33 +1684,33 @@ export default function Page(){
                   Review your complete hypothetical protection plan below. No funds have been spent and no transaction has been signed.
                 </p>
               </div>
-              <button type="button" className="secondary small-btn" onClick={()=>go('plan')}>
+              <button type="button" className="secondary small-btn" onClick={() => go('plan')}>
                 ← Edit plan
               </button>
             </div>
 
-            {!selectedMarket||!win||!lose||!plan?(
+            {!selectedMarket || !win || !lose || !plan ? (
               <section className="card">
                 <h2>No completed plan ready yet</h2>
                 <p className="subtle">Select a protection contract and sizing inputs first to review your plan summary.</p>
-                <button type="button" className="primary" onClick={()=>go('options')}>
+                <button type="button" className="primary" onClick={() => go('options')}>
                   Browse protection options →
                 </button>
               </section>
-            ):(
+            ) : (
               <>
                 <section className="card summary-receipt">
                   <div className="status-row">
                     <span className="status-chip warn">Simulation summary · No transaction signed</span>
-                    <span className={isObserved?'status-chip live':'status-chip sim'}>
-                      {isObserved?'Observed wallet position':'Simulated position'}
+                    <span className={isObserved ? 'status-chip live' : 'status-chip sim'}>
+                      {isObserved ? 'Observed wallet position' : 'Simulated position'}
                     </span>
-                    <span className={isFixture?'status-chip sim':liveVerifiedSuitable?'status-chip live':'status-chip warn'}>
+                    <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : 'status-chip warn'}>
                       {isFixture
-                        ?'Simulated practice contract — not a live hedge'
-                        :liveVerifiedSuitable
-                          ?'Verified direct hedge · Live indicative book'
-                          :'Unsuitable — not a verified hedge'}
+                        ? 'Simulated practice contract — not a live hedge'
+                        : liveVerifiedSuitable
+                          ? 'Verified direct hedge · Live indicative book'
+                          : 'Unsuitable — not a verified hedge'}
                     </span>
                   </div>
 
@@ -1725,29 +1719,29 @@ export default function Page(){
                       <dt>Selected position &amp; scenario</dt>
                       <dd>
                         <strong>{activeQty} {activeAsset} {activeSide}</strong>
-                        <span>{portfolioMetrics?money(portfolioMetrics.notional):'—'} exposure · If {activeAsset} {down?'falls':'rises'} to {money(ap)}: −{money(loss)} modeled loss</span>
+                        <span>{portfolioMetrics ? money(portfolioMetrics.notional) : '—'} exposure · If {activeAsset} {down ? 'falls' : 'rises'} to {money(ap)}: −{money(loss)} modeled loss</span>
                       </dd>
                     </div>
                     <div className="receipt-item">
                       <dt>Prediction contract</dt>
                       <dd>
-                        <strong>{formatMarketHeadline(selectedMarket.title,selectedRule,activeAsset)}</strong>
-                        <span>Buy {selectedSide} · {Number(plan.contracts)/1e6} contracts · Ends {formatDate(Number(selectedMarket.closeTime))}</span>
+                        <strong>{formatMarketHeadline(selectedMarket.title, selectedRule, activeAsset)}</strong>
+                        <span>Buy {selectedSide} · {Number(plan.contracts) / 1e6} contracts · Ends {formatDate(Number(selectedMarket.closeTime))}</span>
                       </dd>
                     </div>
                     <div className="receipt-item">
                       <dt>Estimated protection cost</dt>
                       <dd>
                         <strong>{money(win.outlay)}</strong>
-                        <span>Premium {money(plan.cost)} + assumed {feePct}% fee {money(plan.fees)} · {money(budgetMicro!-win.outlay)} unused from {money(budgetMicro)} budget</span>
+                        <span>Premium {money(plan.cost)} + assumed {feePct}% fee {money(plan.fees)} · {money(budgetMicro! - win.outlay)} unused from {money(budgetMicro)} budget</span>
                       </dd>
                     </div>
                     <div className="receipt-item">
                       <dt>Requested vs. attainable offset</dt>
                       <dd>
-                        <strong>{Number(plan.estimatedCoverageBps)/100}% ({money(win.hedge)} net offset)</strong>
+                        <strong>{Number(plan.estimatedCoverageBps) / 100}% ({money(win.hedge)} net offset)</strong>
                         <span>
-                          Requested {sizingMode==='Coverage'?target+'% of '+money(loss):'up to '+money(budgetMicro)+' budget'} · {sizingReason}
+                          Requested {sizingMode === 'Coverage' ? target + '% of ' + money(loss) : 'up to ' + money(budgetMicro) + ' budget'} · {sizingReason}
                         </span>
                       </dd>
                     </div>
@@ -1771,13 +1765,13 @@ export default function Page(){
                     </div>
                   </div>
 
-                  {plan.warning&&<p className="warning">{plan.warning}</p>}
-                  {plan.highPremium&&<p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
+                  {plan.warning && <p className="warning">{plan.warning}</p>}
+                  {plan.highPremium && <p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}
 
                   <div className="limits-box">
                     <strong>Important limitations</strong>
                     <ul>
-                      <li>All results are hypothetical scenario estimates based on {isFixture?'simulated assumptions':'indicative order-book depth'}, not guaranteed outcomes or confirmed fills.</li>
+                      <li>All results are hypothetical scenario estimates based on {isFixture ? 'simulated assumptions' : 'indicative order-book depth'}, not guaranteed outcomes or confirmed fills.</li>
                       <li>Prediction payouts arrive only after market settlement and <strong>cannot prevent Phoenix perpetual liquidation</strong> or fund immediate margin calls.</li>
                       <li>Event occurrence does not guarantee an adverse price movement, and prediction-market contracts are not insurance.</li>
                     </ul>
@@ -1786,9 +1780,9 @@ export default function Page(){
                   <details className="subtle-details">
                     <summary>Scenario payoff chart</summary>
                     <Chart rows={[
-                      {name:'Adverse · pays',perp:String(win.perp),combined:String(win.combined)},
-                      {name:'Adverse · no payout',perp:String(lose.perp),combined:String(lose.combined)},
-                    ]}/>
+                      { name: 'Adverse · pays', perp: String(win.perp), combined: String(win.combined) },
+                      { name: 'Adverse · no payout', perp: String(lose.perp), combined: String(lose.combined) },
+                    ]} />
                   </details>
 
                   <details className="subtle-details" id="strategy-review">
@@ -1799,29 +1793,29 @@ export default function Page(){
                     <div className="controls">
                       <label>
                         Workflow mode
-                        <select value={workflow} onChange={ev=>setWorkflow(ev.target.value)}>
+                        <select value={workflow} onChange={ev => setWorkflow(ev.target.value)}>
                           <option>Protect Existing Position</option>
                           <option>Open Protected Position</option>
                         </select>
                       </label>
                     </div>
                     <p className="subtle">
-                      {workflow==='Open Protected Position'
-                        ?'First inspect the hedge purchase. A keeper must fill the order before resizing the separate Phoenix leg.'
-                        :'Verify wallet ownership, current exposure, and a fresh executable quote.'}
+                      {workflow === 'Open Protected Position'
+                        ? 'First inspect the hedge purchase. A keeper must fill the order before resizing the separate Phoenix leg.'
+                        : 'Verify wallet ownership, current exposure, and a fresh executable quote.'}
                     </p>
-                    {!isFixture&&owner&&!isObserved&&workflow==='Open Protected Position'&&evidence?.result.suitable&&(
+                    {!isFixture && owner && !isObserved && workflow === 'Open Protected Position' && evidence?.result.suitable && (
                       <Prepare
-                        key={[owner,activeQty,activeSide,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
+                        key={[owner, activeQty, activeSide, selectedMarket.marketId, budget, target, days, feePct, refresh].join('|')}
                         label="Inspect unsigned first leg"
-                        payload={{owner,mode:'Simulate',action:'open-hedge',id:evidence.market.marketId,qty:activeQty,side:activeSide,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
+                        payload={{ owner, mode: 'Simulate', action: 'open-hedge', id: evidence.market.marketId, qty: activeQty, side: activeSide, budget, target: sizingMode === 'Budget' ? '100' : target, days, fee: feePct }}
                       />
                     )}
-                    {!isFixture&&owner&&isObserved&&workflow==='Protect Existing Position'&&actual&&evidence?.result.suitable&&(
+                    {!isFixture && owner && isObserved && workflow === 'Protect Existing Position' && actual && evidence?.result.suitable && (
                       <Prepare
-                        key={[owner,positionKey,actual.source.basePositionLots,selectedMarket.marketId,budget,target,days,feePct,refresh].join('|')}
+                        key={[owner, positionKey, actual.source.basePositionLots, selectedMarket.marketId, budget, target, days, feePct, refresh].join('|')}
                         label="Prepare unsigned hedge"
-                        payload={{owner,mode:'My wallet',action:'buy',subaccount:selectedObserved!.subaccount,expectedLots:actual.source.basePositionLots,id:evidence.market.marketId,budget,target:sizingMode==='Budget'?'100':target,days,fee:feePct}}
+                        payload={{ owner, mode: 'My wallet', action: 'buy', subaccount: selectedObserved!.subaccount, expectedLots: actual.source.basePositionLots, id: evidence.market.marketId, budget, target: sizingMode === 'Budget' ? '100' : target, days, fee: feePct }}
                       />
                     )}
                     <button type="button" className="secondary" disabled>
@@ -1872,13 +1866,13 @@ export default function Page(){
                 </section>
 
                 <div className="stage-footer between">
-                  <button type="button" className="secondary" onClick={()=>go('plan')}>
+                  <button type="button" className="secondary" onClick={() => go('plan')}>
                     ← Edit protection plan
                   </button>
                   <button
                     type="button"
                     className="primary"
-                    onClick={()=>{
+                    onClick={() => {
                       setMarketId('')
                       setClosingInput('')
                       setExtremeInput('')
@@ -1896,7 +1890,7 @@ export default function Page(){
         {/* =================================================================
             SECONDARY UTILITY VIEW — WALLET, POSITIONS & ACTIVITY
             ================================================================= */}
-        {view==='wallet'&&(
+        {view === 'wallet' && (
           <div className="stage-stack">
             <div className="stage-head">
               <div>
@@ -1904,23 +1898,23 @@ export default function Page(){
                 <h1>Wallet, positions &amp; activity</h1>
               </div>
               <div className="btn-row">
-                <button type="button" className="secondary small-btn" onClick={()=>setRefresh(x=>x+1)}>
+                <button type="button" className="secondary small-btn" onClick={() => setRefresh(x => x + 1)}>
                   ↻ Refresh
                 </button>
-                <button type="button" className="primary small-btn" onClick={()=>go(lastJourneyView)}>
+                <button type="button" className="primary small-btn" onClick={() => go(lastJourneyView)}>
                   ← Back to journey
                 </button>
               </div>
             </div>
 
-            {pendingSignActive&&(
+            {pendingSignActive && (
               <div className="warning" role="status">
                 <p><strong>Awaiting wallet signature.</strong> Complete signing in your wallet app, or clear this pending request if you cancelled.</p>
                 <button type="button" className="secondary" onClick={cancelPendingSign}>Clear pending request</button>
               </div>
             )}
 
-            {owner?(
+            {owner ? (
               <WalletHoldings
                 owner={owner}
                 balances={balances.data}
@@ -1928,7 +1922,7 @@ export default function Page(){
                 predictionCount={positions.data?.data.length}
                 predictionError={positions.error}
               />
-            ):(
+            ) : (
               <section className="card">
                 <h2>No wallet connected</h2>
                 <p className="subtle">
@@ -1941,22 +1935,22 @@ export default function Page(){
               </section>
             )}
 
-            {owner&&allPositions.length>0&&(
+            {owner && allPositions.length > 0 && (
               <section className="card">
                 <h2>Phoenix perpetual positions</h2>
                 <div className="position-cards">
-                  {allPositions.map(({key,subaccount,p})=>(
+                  {allPositions.map(({ key, subaccount, p }) => (
                     <button
                       key={key}
                       type="button"
                       className="pos-select-card"
-                      onClick={()=>{
+                      onClick={() => {
                         setSourceMode('wallet')
                         setPositionKey(key)
                         go('position')
                       }}
                     >
-                      <strong>Subaccount {subaccount} · {p.source.symbol} · {p.normalized?.units??p.source.basePositionLots+' lots'}</strong>
+                      <strong>Subaccount {subaccount} · {p.source.symbol} · {p.normalized?.units ?? p.source.basePositionLots + ' lots'}</strong>
                       <span>Notional {usd(p.normalized?.notional)} · Unrealized PnL {usd(p.normalized?.unrealized)} · Protect →</span>
                     </button>
                   ))}
@@ -1968,17 +1962,17 @@ export default function Page(){
               <h2>Jupiter prediction positions</h2>
               <p className="subtle">
                 {owner
-                  ?positions.error??(positions.data?positions.data.data.length+' prediction positions':'Refreshing venue positions…')
-                  :'Connect a wallet to read current Jupiter prediction positions.'}
+                  ? positions.error ?? (positions.data ? positions.data.data.length + ' prediction positions' : 'Refreshing venue positions…')
+                  : 'Connect a wallet to read current Jupiter prediction positions.'}
               </p>
-              {positions.data?.data.map((v,i)=>(
+              {positions.data?.data.map((v, i) => (
                 <details key={i} className="subtle-details">
-                  <summary>{String(v.marketId??'Event position')}</summary>
+                  <summary>{String(v.marketId ?? 'Event position')}</summary>
                   <p className="subtle">
-                    Position {String((v.pubkey??v.positionPubkey)??'unavailable')} · Value {usd(v.valueUsd as string)} · Claimable {String(v.claimable??'unknown')}
+                    Position {String((v.pubkey ?? v.positionPubkey) ?? 'unavailable')} · Value {usd(v.valueUsd as string)} · Claimable {String(v.claimable ?? 'unknown')}
                   </p>
-                  <Prepare key={owner+String((v.pubkey??v.positionPubkey))} label="Inspect unsigned sale" payload={{owner,position:(v.pubkey??v.positionPubkey),action:'sell'}}/>
-                  {v.claimable===true&&<Prepare label="Inspect unsigned claim" payload={{owner,position:(v.pubkey??v.positionPubkey),action:'claim'}}/>}
+                  <Prepare key={owner + String((v.pubkey ?? v.positionPubkey))} label="Inspect unsigned sale" payload={{ owner, position: (v.pubkey ?? v.positionPubkey), action: 'sell' }} />
+                  {v.claimable === true && <Prepare label="Inspect unsigned claim" payload={{ owner, position: (v.pubkey ?? v.positionPubkey), action: 'claim' }} />}
                 </details>
               ))}
               <p className="subtle">
@@ -1986,12 +1980,12 @@ export default function Page(){
               </p>
             </section>
 
-            {owner&&(
+            {owner && (
               <>
-                <WalletReceipts owner={owner}/>
+                <WalletReceipts owner={owner} />
                 <section className="card">
                   <h2>Phoenix account diagnostics (unsigned)</h2>
-                  <CollateralReview key={owner} owner={owner}/>
+                  <CollateralReview key={owner} owner={owner} />
                 </section>
               </>
             )}
@@ -1999,7 +1993,7 @@ export default function Page(){
             <section className="card">
               <h2>Multi-leg recovery rehearsal</h2>
               <p className="subtle">Synthetic state-machine rehearsal showing how partial fills and declined second legs are handled safely.</p>
-              <Recovery/>
+              <Recovery />
             </section>
           </div>
         )}

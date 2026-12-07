@@ -11,7 +11,7 @@ const PHANTOM_ICON='data:image/svg+xml;utf8,'+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#AB9FF2"/><path fill="#FFFDF8" d="M110.6 64.9c0-28.4-21.5-50.2-49.7-50.2-29 0-50.2 22.8-50.2 51.3 0 21.1 10.7 37.9 28.4 45.2 4.1 1.7 8.4-.9 8.4-5.3v-5.7c0-2.6 2.1-4.8 4.8-4.8h2.6c2.6 0 4.8 2.1 4.8 4.8v4.3c0 3.7 3.7 6.3 7.2 5 24.4-8.8 43.7-26.2 43.7-44.6ZM49 62.3c-4.3 0-7.8-4.1-7.8-9.2s3.5-9.2 7.8-9.2 7.8 4.1 7.8 9.2-3.5 9.2-7.8 9.2Zm25.5 0c-4.3 0-7.8-4.1-7.8-9.2s3.5-9.2 7.8-9.2 7.8 4.1 7.8 9.2-3.5 9.2-7.8 9.2Z"/></svg>'
 )
 
-export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
+export default function Wallet({onAccount,onOpenActivity,activityOpen}:{onAccount:(address:string)=>void;onOpenActivity?:()=>void;activityOpen?:boolean}){
   const dialogRef=useRef<HTMLDialogElement>(null)
   const menuWrapRef=useRef<HTMLDivElement>(null)
   const [menuOpen,setMenuOpen]=useState(false)
@@ -165,6 +165,18 @@ export default function Wallet({onAccount}:{onAccount:(address:string)=>void}){
                 </div>
                 <span>{capabilityLabel}</span>
               </div>
+              {onOpenActivity&&(
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={()=>{
+                    setMenuOpen(false)
+                    onOpenActivity()
+                  }}
+                >
+                  {activityOpen?'Back to journey':'Wallet & activity'}
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
