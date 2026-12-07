@@ -97,7 +97,7 @@ function plainSuitabilityReason(a:Analysis|undefined,fallbackError?:string):stri
   if(a.result.quality.reasons.length){
     return a.result.quality.reasons.join(' · ')
   }
-  return 'This contract does not meet EventShield’s eligibility checks for your current scenario.'
+  return fallbackError||'This contract does not meet EventShield’s eligibility checks for your current scenario.'
 }
 
 export default function Page(){
@@ -425,6 +425,10 @@ export default function Page(){
     :''
   const observed=useRead<Analysis>(liveAnalysisQuery)
   const evidence=observed.data
+  const [evidenceReceivedAt,setEvidenceReceivedAt]=useState(0)
+  useEffect(()=>{
+    if(evidence)setEvidenceReceivedAt(Date.now())
+  },[evidence])
 
   const simHorizon:Horizon={
     observationStart:now,
@@ -456,12 +460,13 @@ export default function Page(){
   )
   const eligible=(isFixture&&Date.now()/1000<sampleEnd)||liveEligible
   const asOf=evidence&&'asOf' in evidence.result.indicative?evidence.result.indicative.asOf:0
+  // Validate server freshness on the server's own clock and browser age via client delta (immune to client clock skew)
+  const serverRefMs=evidence?.history?.verifiedAt??evidence?.ref?.at??(asOf*1000)
   const fresh=isFixture||(
     asOf>0&&
-    asOf<=Date.now()/1000&&
-    Date.now()/1000-asOf<=30&&
-    Number(selectedMarket?.closeTime)>Date.now()/1000&&
-    (!evidence?.history||Math.floor(Date.now()/60000)*60000<=evidence.history.cutoff)
+    Number(selectedMarket?.closeTime)>asOf&&
+    (!evidence?.history||Math.floor(serverRefMs/60000)*60000<=evidence.history.cutoff+60000)&&
+    (evidenceReceivedAt===0||Date.now()-evidenceReceivedAt<=90_000)
   )
 
   const estResult=exposureInput&&selectedMarket&&loss&&loss>0n&&selectedSide&&eligible&&fresh&&budgetMicro&&targetBps&&targetBps<=10000n
