@@ -65,7 +65,7 @@ const assert=require('node:assert/strict')
     await page.getByRole('button',{name:/Find protection options/}).click()
     await page.getByRole('button',{name:/Evaluate this hedge/}).first().click()
     await page.getByText('Unsuitable: not a verified hedge').waitFor()
-    assert.equal(await page.locator('.status-chip',{hasText:'Verified direct hedge'}).count(),0)
+    assert.equal(await page.locator('.status-chip',{hasText:'Scenario-compatible hedge'}).count(),0)
     await page.getByText(/qualifying price touch already occurred/i).waitFor()
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/1280-unsuitable-hedge.png',fullPage:true})
     // Returning to Stage 2 must retain the Unsuitable badge on that candidate

@@ -4,6 +4,12 @@ type Snapshot=Awaited<ReturnType<ReturnType<typeof phoenix>['trader']>>
 export function portfolio(state:Snapshot,markets:ReadonlyMap<string,{exponent:number;reference:bigint}>) {
   return state.snapshot.subaccounts.map(s=>({
     authority:state.authority,slot:state.slot,index:s.subaccountIndex,collateral:s.collateral,
+    marginMode:(s.subaccountIndex===0?'cross':'isolated') as 'cross'|'isolated',
+    positionCount:(s.positions??[]).length,
+    openOrderCount:Array.isArray(s.orders)?s.orders.length:0,
+    spotCollateralCount:Array.isArray(s.spotCollaterals)?s.spotCollaterals.length:0,
+    riskState:s.margin?.riskState??null,
+    riskTier:s.margin?.riskTier??null,
     equity:s.margin?.portfolioValue??null,maintenance:s.margin?.maintenanceMargin??null,
     withdrawable:s.margin?.withdrawableQuoteCollateral??null,margin:s.margin??null,
     positionsAvailable:Array.isArray(s.positions),positions:(s.positions??[]).map(row=>{

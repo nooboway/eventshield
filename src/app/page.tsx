@@ -14,6 +14,7 @@ import { Chart, usd } from './chart'
 import { decimal, exposure, value, size, scenario, type Exposure, type Market } from '../risk/engine'
 import { parseRule, protectiveSide, outcome, type Horizon, type Rule } from '../risk/resolution'
 import { protectionEstimate } from '../risk/protection'
+import { evaluateHedgeEffectiveness, type LiquidationContext } from '../risk/effectiveness'
 import { budgetSliderRange, describeProtectionConstraint, formatContracts, formatUsdMicro } from '../product/protection-calculator'
 import type { analysis, SupportedAsset } from '../product/analysis'
 import type { portfolio } from '../risk/portfolio'
@@ -234,6 +235,7 @@ export default function Page() {
   }, [sourceMode, positionKey, allPositions])
 
   const selectedObserved = allPositions.find(x => x.key === positionKey)
+  const observedAccount = selectedObserved ? trader.data?.accounts.find(a => a.index === selectedObserved.subaccount) : undefined
   const actual = selectedObserved?.p
   const isObserved = sourceMode !== 'sample' && Boolean(actual)
 
@@ -516,7 +518,42 @@ export default function Page() {
     })
     : null
   const plan = estResult && 'value' in estResult.indicative ? estResult.indicative.value : null
-  const liveVerifiedSuitable = Boolean(!isFixture && evidence && eligible && fresh && estResult?.suitable)
+
+  const liquidationContext: LiquidationContext = useMemo(() => {
+    if (isObserved) {
+      return {
+        mode: observedAccount?.marginMode ?? 'unknown',
+        liquidationPrice: null,
+        otherPositionsCount: Math.max(0, (observedAccount?.positionCount ?? 1) - 1),
+        hasRestingOrders: (observedAccount?.openOrderCount ?? 0) > 0,
+        hasSpotCollateral: (observedAccount?.spotCollateralCount ?? 0) > 0,
+        riskState: observedAccount?.riskState ?? null,
+        riskTier: observedAccount?.riskTier ?? null,
+      }
+    }
+    return {
+      mode: 'simulated',
+      liquidationPrice: null,
+      simulatedEquityMicro: portfolioMetrics && bank ? (portfolioMetrics.notional * 1000000n) / bank : null,
+      simulatedMaintenanceBps: 250n,
+    }
+  }, [isObserved, observedAccount, portfolioMetrics, bank])
+
+  const effectiveness = exposureInput && selectedRule && selectedSide && ap
+    ? evaluateHedgeEffectiveness({
+      position: exposureInput,
+      rule: selectedRule,
+      side: selectedSide,
+      adversePrice: ap,
+      plan,
+      priorTouch: isFixture ? 'unknown' : (evidence?.result.horizon.priorTouch ?? 'unknown'),
+      baseEligible: Boolean(eligible && fresh && estResult?.suitable),
+      isFixture,
+      liquidation: liquidationContext,
+    })
+    : null
+
+  const liveVerifiedSuitable = Boolean(!isFixture && evidence && eligible && fresh && effectiveness?.isVerifiedScenarioHedge)
 
   // Clear cached per-market verdicts whenever asset or direction changes
   useEffect(() => { setAssessed({}) }, [activeAsset, activeSide])
@@ -525,16 +562,18 @@ export default function Page() {
   useEffect(() => {
     if (view !== 'plan' || !selectedMarket || isFixture || !evidence) return
     const id = selectedMarket.marketId
-    const suitable = Boolean(eligible && fresh && estResult?.suitable)
+    const suitable = Boolean(eligible && fresh && effectiveness?.isVerifiedScenarioHedge)
     const summary = suitable
-      ? 'Passed Binance history, freshness, liquidity, and suitability checks'
-      : plainSuitabilityReason(evidence, !fresh ? 'Indicative book is stale' : undefined)
+      ? 'Passed Binance history, freshness, liquidity, scenario-trigger, and suitability checks'
+      : effectiveness && eligible && fresh && estResult?.suitable
+        ? effectiveness.summary
+        : plainSuitabilityReason(evidence, !fresh ? 'Indicative book is stale' : undefined)
     setAssessed(prev => {
       const cur = prev[id]
       if (cur && cur.suitable === suitable && cur.summary === summary) return prev
       return { ...prev, [id]: { suitable, summary } }
     })
-  }, [view, selectedMarket, isFixture, evidence, eligible, fresh, estResult])
+  }, [view, selectedMarket, isFixture, evidence, eligible, fresh, estResult, effectiveness])
 
   const depth = levels.reduce((sum, l) => sum + (l.size / 10000n) * 10000n, 0n)
   const capLimits = { budget: depth * 2n, loss: depth, targetBps: 10000n, minOrder: decimal('5'), maxOrder: null, feeBps }
@@ -1161,7 +1200,7 @@ export default function Page() {
                   <div>
                     <h2>Direct BTC hedge candidates ({down ? 'Downside' : 'Upside'})</h2>
                     <p className="subtle">
-                      Live open Jupiter markets with BTC/USDT price rules aligned with your {activeSide}. A contract is labeled a <strong>Verified direct hedge</strong> only after it passes Binance observation history, live order-book depth, and suitability checks in Stage 3.
+                      Live open Jupiter markets with BTC/USDT price rules aligned with your {activeSide}. A contract is labeled a <strong>Scenario-compatible hedge</strong> only after it passes Binance observation history, live order-book depth, scenario-trigger compatibility, and liquidation-risk checks in Stage 3.
                     </p>
                   </div>
                   <span className="status-chip sim">Rule-matched listings · Checks run next</span>
@@ -1214,7 +1253,7 @@ export default function Page() {
                             <div className="status-row">
                               {verdict ? (
                                 <span className={verdict.suitable ? 'status-chip live' : 'status-chip warn'}>
-                                  {verdict.suitable ? 'Verified direct hedge' : 'Unsuitable: not a verified hedge'}
+                                  {verdict.suitable ? 'Scenario-compatible hedge' : 'Unsuitable: not a verified hedge'}
                                 </span>
                               ) : (
                                 <span className="status-chip sim">Suitability check runs next</span>
@@ -1422,18 +1461,24 @@ export default function Page() {
                     <span className={isObserved ? 'status-chip live' : 'status-chip sim'}>
                       {isObserved ? 'Observed wallet position' : 'Simulated position'}
                     </span>
-                    <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : evidence ? 'status-chip warn' : 'status-chip sim'}>
+                    <span className={
+                      isFixture
+                        ? 'status-chip sim'
+                        : !evidence
+                          ? 'status-chip sim'
+                          : effectiveness?.badgeTone === 'live'
+                            ? 'status-chip live'
+                            : 'status-chip warn'
+                    }>
                       {isFixture
                         ? 'Simulated practice contract: not a live hedge'
-                        : liveVerifiedSuitable
-                          ? 'Verified direct hedge · Live indicative book'
-                          : evidence
-                            ? 'Unsuitable: not a verified hedge'
-                            : 'Checking suitability & live book…'}
+                        : !evidence
+                          ? 'Checking suitability & live book…'
+                          : effectiveness?.badgeLabel ?? (liveVerifiedSuitable ? 'Scenario-compatible hedge · Live indicative book' : 'Unsuitable: not a verified hedge')}
                     </span>
                     <span className="status-chip warn">Hypothetical outcome · Execution disabled</span>
-                    {evidenceRefreshing&&<span className="status-chip sim" role="status">Updating live book…</span>}
-                    {!isFixture&&evidence&&eligible&&!fresh&&<span className="status-chip warn" role="status">Quote stale: tap Refresh</span>}
+                    {evidenceRefreshing && <span className="status-chip sim" role="status">Updating live book…</span>}
+                    {!isFixture && evidence && eligible && !fresh && <span className="status-chip warn" role="status">Quote stale: tap Refresh</span>}
                   </div>
 
                   <div className="plan-market-head">
@@ -1620,7 +1665,9 @@ export default function Page() {
                             <strong className="calc-card-val">{formatContracts(contractsMicro)}</strong>
                             {plan && plan.contracts > 0n && (
                               <span className="calc-card-sub">
-                                {Number(plan.estimatedCoverageBps) / 100}% net offset if triggered
+                                {effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
+                                  ? `${Number(effectiveness.triggerCoverageBps) / 100}% of loss at ${money(effectiveness.triggerPrice)} trigger (0% at ${money(ap)})`
+                                  : `${Number(plan.estimatedCoverageBps) / 100}% at ${money(ap)} (conditional on settlement)`}
                               </span>
                             )}
                           </div>
@@ -1664,23 +1711,77 @@ export default function Page() {
                         </div>
                       </div>
 
-                      {win && lose && plan && plan.contracts > 0n && (
-                        <div className="outcomes">
-                          <div className="outcome-card">
-                            <small>Loss without protection</small>
-                            <b>{money(win.perp)}</b>
-                            <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                      {win && lose && plan && plan.contracts > 0n && effectiveness && (
+                        effectiveness.deeperTrigger && !effectiveness.triggersAtSelectedScenario ? (
+                          <div className="dual-compare" aria-label="Selected scenario versus contract trigger comparison">
+                            <div className="dual-col">
+                              <small className="eyebrow">AT YOUR SELECTED SCENARIO ({money(effectiveness.scenarioPrice)})</small>
+                              <div className="dual-row">
+                                <span>Perpetual modeled loss</span>
+                                <strong>−{money(effectiveness.scenarioPerpLoss)}</strong>
+                              </div>
+                              <div className="dual-row">
+                                <span>Prediction trigger status</span>
+                                <strong>Does not trigger (requires {money(effectiveness.triggerPrice)})</strong>
+                              </div>
+                              <div className="dual-row">
+                                <span>Combined outcome if price stops here</span>
+                                <strong>{money(effectiveness.scenarioCombinedNoTrigger)}</strong>
+                              </div>
+                              <p className="subtle">
+                                Without a prior touch of {money(effectiveness.triggerPrice)}, this contract pays $0.00 at {money(effectiveness.scenarioPrice)} (0% realized offset, plus {money(effectiveness.outlay)} cost).
+                              </p>
+                            </div>
+
+                            <div className="dual-col dual-col-trigger">
+                              <small className="eyebrow">AT CONTRACT TRIGGER ({money(effectiveness.triggerPrice)})</small>
+                              <div className="dual-row">
+                                <span>Recalculated perpetual loss</span>
+                                <strong>−{money(effectiveness.triggerPerpLoss)}</strong>
+                              </div>
+                              <div className="dual-row">
+                                <span>Additional loss beyond your scenario</span>
+                                <strong>−{money(effectiveness.additionalLossToTrigger)}</strong>
+                              </div>
+                              <div className="dual-row">
+                                <span>Conditional net payout (if YES settles)</span>
+                                <strong>+{money(effectiveness.netPayout)} ({Number(effectiveness.triggerCoverageBps) / 100}% of trigger loss)</strong>
+                              </div>
+                              <div className="dual-row">
+                                <span>Combined outcome at trigger if YES pays</span>
+                                <strong>{money(effectiveness.triggerOutcomeIfPays)}</strong>
+                              </div>
+                              <p className="subtle">
+                                A {Number(plan.estimatedCoverageBps) / 100}% offset of your {money(effectiveness.scenarioPrice)} loss covers only <strong>{Number(effectiveness.triggerCoverageBps) / 100}%</strong> of your {money(effectiveness.triggerPerpLoss)} loss at {money(effectiveness.triggerPrice)}.
+                              </p>
+                            </div>
                           </div>
-                          <div className="outcome-card outcome-win">
-                            <small>Loss if prediction pays</small>
-                            <b>{money(win.combined)}</b>
-                            <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                        ) : (
+                          <div className="outcomes">
+                            <div className="outcome-card">
+                              <small>Loss without protection</small>
+                              <b>{money(win.perp)}</b>
+                              <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                            </div>
+                            <div className="outcome-card outcome-win">
+                              <small>Loss if prediction pays</small>
+                              <b>{money(win.combined)}</b>
+                              <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost, conditional on settlement)</span>
+                            </div>
+                            <div className="outcome-card outcome-lose">
+                              <small>Loss if prediction does not pay</small>
+                              <b>{money(lose.combined)}</b>
+                              <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                            </div>
                           </div>
-                          <div className="outcome-card outcome-lose">
-                            <small>Loss if prediction does not pay</small>
-                            <b>{money(lose.combined)}</b>
-                            <span>Perp loss plus {money(win.outlay)} hedge cost</span>
-                          </div>
+                        )
+                      )}
+
+                      {effectiveness && (
+                        <div className={`liq-risk-box liq-${effectiveness.liquidation.status}`}>
+                          <strong>{effectiveness.liquidation.label}</strong>
+                          <p>{effectiveness.liquidation.detail}</p>
+                          <p className="subtle">{effectiveness.settlementLimitation}</p>
                         </div>
                       )}
 
@@ -1793,12 +1894,10 @@ export default function Page() {
                     <span className={isObserved ? 'status-chip live' : 'status-chip sim'}>
                       {isObserved ? 'Observed wallet position' : 'Simulated position'}
                     </span>
-                    <span className={isFixture ? 'status-chip sim' : liveVerifiedSuitable ? 'status-chip live' : 'status-chip warn'}>
+                    <span className={isFixture ? 'status-chip sim' : effectiveness?.badgeTone === 'live' ? 'status-chip live' : 'status-chip warn'}>
                       {isFixture
                         ? 'Simulated practice contract: not a live hedge'
-                        : liveVerifiedSuitable
-                          ? 'Verified direct hedge · Live indicative book'
-                          : 'Unsuitable: not a verified hedge'}
+                        : effectiveness?.badgeLabel ?? (liveVerifiedSuitable ? 'Scenario-compatible hedge · Live indicative book' : 'Unsuitable: not a verified hedge')}
                     </span>
                   </div>
 
@@ -1827,7 +1926,11 @@ export default function Page() {
                     <div className="receipt-item">
                       <dt>Requested vs. attainable offset</dt>
                       <dd>
-                        <strong>{Number(plan.estimatedCoverageBps) / 100}% ({money(win.hedge)} net offset)</strong>
+                        <strong>
+                          {effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario
+                            ? `${Number(effectiveness.triggerCoverageBps) / 100}% at ${money(effectiveness.triggerPrice)} trigger (${money(win.hedge)} net payout)`
+                            : `${Number(plan.estimatedCoverageBps) / 100}% (${money(win.hedge)} net offset)`}
+                        </strong>
                         <span>
                           Requested {sizingMode === 'Coverage' ? `${Math.round(targetNumRaw)}% of ${money(loss)}` : `up to ${money(budgetMicro)} budget`}{calcExplanation ? ` · ${calcExplanation.title}` : ''}
                         </span>
@@ -1835,23 +1938,66 @@ export default function Page() {
                     </div>
                   </dl>
 
-                  <div className="outcomes">
-                    <div className="outcome-card">
-                      <small>Loss without protection</small>
-                      <b>{money(win.perp)}</b>
-                      <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                  {effectiveness?.deeperTrigger && !effectiveness.triggersAtSelectedScenario ? (
+                    <div className="dual-compare">
+                      <div className="dual-col">
+                        <small className="eyebrow">AT YOUR SELECTED SCENARIO ({money(effectiveness.scenarioPrice)})</small>
+                        <div className="dual-row">
+                          <span>Perpetual modeled loss</span>
+                          <strong>−{money(effectiveness.scenarioPerpLoss)}</strong>
+                        </div>
+                        <div className="dual-row">
+                          <span>Prediction contribution (no trigger)</span>
+                          <strong>−{money(effectiveness.outlay)} (0% offset)</strong>
+                        </div>
+                        <div className="dual-row">
+                          <span>Combined outcome</span>
+                          <strong>{money(effectiveness.scenarioCombinedNoTrigger)}</strong>
+                        </div>
+                      </div>
+                      <div className="dual-col dual-col-trigger">
+                        <small className="eyebrow">AT CONTRACT TRIGGER ({money(effectiveness.triggerPrice)})</small>
+                        <div className="dual-row">
+                          <span>Recalculated perpetual loss</span>
+                          <strong>−{money(effectiveness.triggerPerpLoss)}</strong>
+                        </div>
+                        <div className="dual-row">
+                          <span>Conditional net payout</span>
+                          <strong>+{money(effectiveness.netPayout)} ({Number(effectiveness.triggerCoverageBps) / 100}%)</strong>
+                        </div>
+                        <div className="dual-row">
+                          <span>Combined outcome at trigger</span>
+                          <strong>{money(effectiveness.triggerOutcomeIfPays)}</strong>
+                        </div>
+                      </div>
                     </div>
-                    <div className="outcome-card outcome-win">
-                      <small>Outcome if prediction pays</small>
-                      <b>{money(win.combined)}</b>
-                      <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                  ) : (
+                    <div className="outcomes">
+                      <div className="outcome-card">
+                        <small>Loss without protection</small>
+                        <b>{money(win.perp)}</b>
+                        <span>Unprotected {activeAsset} {activeSide} at {money(ap)}</span>
+                      </div>
+                      <div className="outcome-card outcome-win">
+                        <small>Outcome if prediction pays</small>
+                        <b>{money(win.combined)}</b>
+                        <span>+{money(plan.contracts)} gross payout ({money(win.hedge)} net after {money(win.outlay)} cost)</span>
+                      </div>
+                      <div className="outcome-card outcome-lose">
+                        <small>Outcome if prediction does not pay</small>
+                        <b>{money(lose.combined)}</b>
+                        <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                      </div>
                     </div>
-                    <div className="outcome-card outcome-lose">
-                      <small>Outcome if prediction does not pay</small>
-                      <b>{money(lose.combined)}</b>
-                      <span>Perp loss plus {money(win.outlay)} hedge cost</span>
+                  )}
+
+                  {effectiveness && (
+                    <div className={`liq-risk-box liq-${effectiveness.liquidation.status}`}>
+                      <strong>{effectiveness.liquidation.label}</strong>
+                      <p>{effectiveness.liquidation.detail}</p>
+                      <p className="subtle">{effectiveness.settlementLimitation}</p>
                     </div>
-                  </div>
+                  )}
 
                   {plan.warning && <p className="warning">{plan.warning}</p>}
                   {plan.highPremium && <p className="warning">High premium: contract ask exceeds $0.50 per contract.</p>}

@@ -24,16 +24,21 @@ async function mockWorkspace(page,solUi='0.1291',usdcUi='10.11'){
       const closeTime=String(Math.floor(Date.now()/1000)+86400*30)
       return route.fulfill({contentType:'application/json',body:JSON.stringify([
         {marketId:'POLY-1339768',title:'↓ 40,000',status:'open',tradable:true,closeTime,pricing:{buyYesPriceUsd:'180000',buyNoPriceUsd:'820000'},rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $40000; otherwise it resolves to NO.'},
+        {marketId:'POLY-701504',title:'↓ 25,000',status:'open',tradable:true,closeTime,pricing:{buyYesPriceUsd:'71000',buyNoPriceUsd:'929000'},rulesPrimary:'This market will immediately resolve to "Yes" if any Binance 1 minute candle for Bitcoin (BTC/USDT) between November 24, 2025, 14:00 and December 31, 2026, 23:59 in the ET timezone has a final "Low" price equal to or lower than the price specified in the title. Otherwise, this market will resolve to "No."\n\nThe resolution source for this market is Binance, specifically the BTC/USDT "Low" prices available at https://www.binance.com/en/trade/BTC_USDT, with the chart settings on "1m" for one-minute candles selected on the top bar.\n\nPlease note that the outcome of this market depends solely on the price data from the Binance BTC/USDT trading pair. Prices from other exchanges, different trading pairs, or spot markets will not be considered for the resolution of this market.'},
         {marketId:'POLY-MACRO-1',title:'Fed cuts rates by 25 bps',status:'open',tradable:true,closeTime,rulesPrimary:'Resolves to YES if the FOMC cuts the federal funds target range by 25 bps.'},
       ])})
     }
     if(view==='analysis'){
+      const id=u.searchParams.get('id')||'POLY-1339768'
       const nowSec=Math.floor(Date.now()/1000)
       const closeTime=String(nowSec+86400*30)
-      const market={marketId:'POLY-1339768',title:'↓ 40,000',status:'open',result:null,tradable:true,openTime:String(nowSec-3600),closeTime,rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $40000; otherwise it resolves to NO.'}
+      const is25k=id==='POLY-701504'
+      const market=is25k
+        ? {marketId:'POLY-701504',title:'↓ 25,000',status:'open',result:null,tradable:true,openTime:String(nowSec-3600),closeTime,rulesPrimary:'This market will immediately resolve to "Yes" if any Binance 1 minute candle for Bitcoin (BTC/USDT) between November 24, 2025, 14:00 and December 31, 2026, 23:59 in the ET timezone has a final "Low" price equal to or lower than the price specified in the title. Otherwise, this market will resolve to "No."\n\nThe resolution source for this market is Binance, specifically the BTC/USDT "Low" prices available at https://www.binance.com/en/trade/BTC_USDT, with the chart settings on "1m" for one-minute candles selected on the top bar.\n\nPlease note that the outcome of this market depends solely on the price data from the Binance BTC/USDT trading pair. Prices from other exchanges, different trading pairs, or spot markets will not be considered for the resolution of this market.'}
+        : {marketId:'POLY-1339768',title:'↓ 40,000',status:'open',result:null,tradable:true,openTime:String(nowSec-3600),closeTime,rulesPrimary:'This market resolves to YES if the Binance BTC/USDT closing price at the end of the observation window is at or below $40000; otherwise it resolves to NO.'}
       return route.fulfill({contentType:'application/json',body:JSON.stringify({
         market,side:'YES',ref:{price:'43200',at:Date.now()},
-        levels:[{ask:'180000',size:'1500000000'}],
+        levels:is25k?[{ask:'71000',size:'5000000000'}]:[{ask:'180000',size:'1500000000'}],
         history:{state:'no_prior_touch_verified',reason:'Verified contiguous Binance candles',cutoff:Date.now()+60000},
         cases:[],plan:null,
         result:{
@@ -147,8 +152,8 @@ async function run(){
     await jPage.getByRole('button',{name:/Find protection options/}).click()
     await jPage.getByRole('heading',{name:/You're modeling a BTC long/}).waitFor({timeout:5000})
     await jPage.getByText('Direct BTC hedge candidates').waitFor({timeout:5000})
-    await jPage.getByText('Suitability check runs next').waitFor({timeout:5000})
-    assert(await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).count()===0,'Unchecked candidate must not display Verified direct hedge badge')
+    await jPage.getByText('Suitability check runs next').first().waitFor({timeout:5000})
+    assert(await jPage.locator('.status-chip',{hasText:'Scenario-compatible hedge'}).count()===0,'Unchecked candidate must not display Scenario-compatible hedge badge')
     await jPage.getByText('BTC closes at or below $40,000.00').waitFor({timeout:5000})
     await jPage.getByText('Research only: not a verified hedge').first().waitFor({timeout:5000})
     await checkFit('stage2-options')
@@ -160,7 +165,7 @@ async function run(){
     })
     await jPage.getByRole('button',{name:/Evaluate this hedge/}).first().click()
     await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
-    await jPage.getByText('Verified direct hedge · Live indicative book').waitFor({timeout:5000})
+    await jPage.getByText('Scenario-compatible hedge · Live indicative book').waitFor({timeout:5000})
     await jPage.getByText('Hypothetical outcome · Execution disabled').waitFor({timeout:5000})
 
     // Stage 3: Verify 4 financial summary cards in exact order + rapid budget & percentage calculator tests
@@ -265,11 +270,19 @@ async function run(){
     await jPage.getByText(/Live execution is not enabled in this demonstration\. No funds have been spent/).waitFor({timeout:5000})
     await checkFit('stage4-summary')
 
-    // Edit protection plan -> preserves state -> return to Stage 2 -> pick simulated contract
+    // Edit protection plan -> return to Stage 2 -> verify deeper-trigger POLY-701504 ($25,000) is NOT a Scenario-compatible hedge and shows Dual-Price Comparison
     await jPage.getByRole('button',{name:/Edit protection plan/}).click()
     await jPage.getByRole('heading',{name:/Your protection plan/}).waitFor({timeout:5000})
     await jPage.getByRole('button',{name:/Choose another market/}).click()
-    await jPage.locator('.status-chip',{hasText:'Verified direct hedge'}).waitFor({timeout:5000})
+    await jPage.locator('.status-chip',{hasText:'Scenario-compatible hedge'}).waitFor({timeout:5000})
+    await jPage.getByRole('button',{name:/Evaluate this hedge/}).nth(1).click()
+    await jPage.getByText('Extreme downside only: trigger deeper than scenario').waitFor({timeout:5000})
+    assert(await jPage.locator('.status-chip',{hasText:'Scenario-compatible hedge'}).count()===0,'Deeper-trigger $25,000 market must NOT receive Scenario-compatible hedge badge at $38,880 scenario')
+    await jPage.getByText('AT YOUR SELECTED SCENARIO ($38,880.00)').waitFor({timeout:5000})
+    await jPage.getByText('AT CONTRACT TRIGGER ($25,000.00)').waitFor({timeout:5000})
+    await jPage.getByText('−$4,550.00').waitFor({timeout:5000})
+    await checkFit('stage3-deeper-trigger-25k')
+    await jPage.getByRole('button',{name:/Choose another market/}).click()
     await jPage.getByRole('button',{name:/Practice with this contract/}).first().click()
     await jPage.getByText('Simulated practice contract: not a live hedge').waitFor({timeout:5000})
 

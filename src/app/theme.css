@@ -853,6 +853,64 @@ summary{cursor:pointer;font-weight:600;color:#1b473c}
 .outcome-card b{display:block;font-size:1.4rem;line-height:1.25;color:#102a24;margin:5px 0}
 .outcome-card span{display:block;font-size:12.5px;color:#4f665d;line-height:1.4}
 
+/* Dual-Price Comparison & Liquidation Risk Panel */
+.dual-compare{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:14px 0;
+}
+.dual-col{
+  border:1px solid #d2dfd7;
+  border-radius:12px;
+  padding:15px 16px;
+  background:#ffffff;
+  display:grid;
+  gap:8px;
+  align-content:start;
+}
+.dual-col-trigger{
+  background:#fdf9f2;
+  border-color:#e6cfa0;
+}
+.dual-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:10px;
+  font-size:13px;
+  padding-bottom:6px;
+  border-bottom:1px solid #ebf1ed;
+}
+.dual-row:last-of-type{border-bottom:none;padding-bottom:0}
+.dual-row span{color:#4e655c}
+.dual-row strong{color:#102a24;text-align:right;font-variant-numeric:tabular-nums}
+.liq-risk-box{
+  margin:12px 0;
+  padding:13px 15px;
+  border-radius:10px;
+  border:1px solid #d5e1d9;
+  background:#f6f9f7;
+  font-size:13px;
+  line-height:1.5;
+}
+.liq-risk-box strong{display:block;color:#14362d;margin-bottom:4px;font-size:13.5px}
+.liq-risk-box p{margin:4px 0 0;color:#41584f}
+.liq-risk-box.liq-precedes_trigger,
+.liq-risk-box.liq-simulated_precedes_trigger{
+  background:#fff4ec;
+  border-color:#e6b89c;
+}
+.liq-risk-box.liq-precedes_trigger strong,
+.liq-risk-box.liq-simulated_precedes_trigger strong{color:#8c3214}
+.liq-risk-box.liq-unknown,
+.liq-risk-box.liq-cross_margin_uncertain{
+  background:#fdf7e7;
+  border-color:#e6cf96;
+}
+.liq-risk-box.liq-unknown strong,
+.liq-risk-box.liq-cross_margin_uncertain strong{color:#6e4716}
+
 .limits-box{
   background:#f6f9f7;
   border:1px solid #d5e1d9;
@@ -1079,7 +1137,7 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
   .wallet-trigger-icon{width:15px;height:15px}
   .workspace{padding:16px 12px max(36px,env(safe-area-inset-bottom))}
   .card,.entry-card{padding:16px;border-radius:12px}
-  .entry-choices,.journey-preview,.sizing-modes,.outcomes,.scenario-inputs,.receipt-grid,.about-grid,.about-pillars{grid-template-columns:1fr}
+  .entry-choices,.journey-preview,.sizing-modes,.outcomes,.dual-compare,.scenario-inputs,.receipt-grid,.about-grid,.about-pillars{grid-template-columns:1fr}
   .calc-panel{padding:14px;gap:14px}
   .calc-grid{gap:10px}
   .calc-card{padding:13px 14px;gap:4px}
@@ -1507,6 +1565,28 @@ dialog::backdrop{background:rgba(16,42,36,.52)}
 [data-theme="dark"] .outcome-card.outcome-win b{color:#14F195}
 [data-theme="dark"] .outcome-card.outcome-lose b{color:#fdb992}
 [data-theme="dark"] .outcome-card span{color:#b1bed4}
+[data-theme="dark"] .dual-col{background:#151b2a;border-color:#26314a}
+[data-theme="dark"] .dual-col-trigger{background:rgba(251,191,36,.07);border-color:rgba(251,191,36,.32)}
+[data-theme="dark"] .dual-row{border-bottom-color:#222c42}
+[data-theme="dark"] .dual-row span{color:#a1aec4}
+[data-theme="dark"] .dual-row strong{color:#f5f8fd}
+[data-theme="dark"] .liq-risk-box{background:#141926;border-color:#27324b}
+[data-theme="dark"] .liq-risk-box strong{color:#eef2f8}
+[data-theme="dark"] .liq-risk-box p{color:#b1bed4}
+[data-theme="dark"] .liq-risk-box.liq-precedes_trigger,
+[data-theme="dark"] .liq-risk-box.liq-simulated_precedes_trigger{
+  background:rgba(249,115,22,.11);
+  border-color:rgba(249,115,22,.38);
+}
+[data-theme="dark"] .liq-risk-box.liq-precedes_trigger strong,
+[data-theme="dark"] .liq-risk-box.liq-simulated_precedes_trigger strong{color:#fdba8c}
+[data-theme="dark"] .liq-risk-box.liq-unknown,
+[data-theme="dark"] .liq-risk-box.liq-cross_margin_uncertain{
+  background:rgba(251,191,36,.1);
+  border-color:rgba(251,191,36,.34);
+}
+[data-theme="dark"] .liq-risk-box.liq-unknown strong,
+[data-theme="dark"] .liq-risk-box.liq-cross_margin_uncertain strong{color:#fcd34d}
 
 [data-theme="dark"] .summary-receipt{border-color:rgba(20,241,149,.32)}
 [data-theme="dark"] .receipt-item,
