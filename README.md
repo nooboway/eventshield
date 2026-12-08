@@ -14,7 +14,9 @@ Its longer-term vision extends to real-world event intelligence, automated prote
 
 **Today, EventShield provides the risk-analysis and protection-planning foundation. Live cross-venue hedge execution remains under development.**
 
-[Live Application](https://eventshield-eta.vercel.app) · [GitHub](https://github.com/nooboway/eventshield) · [Solana Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
+[Live Application](https://eventshield-eta.vercel.app) · [GitHub](https://github.com/nooboway/eventshield) · [Solana Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) · [Product Demo (2:32)](https://youtu.be/3PC3bH6rUp8) · Technical Walkthrough (4:55) *(link coming soon)*
+
+> **Quick Test (no wallet required):** Open the live app → load the Sample BTC Long → inspect the liquidation-vs.-trigger warning → adjust coverage to 75% to compare both conditional outcomes.
 
 ---
 
@@ -53,7 +55,7 @@ EventShield connects perpetual exposure with prediction markets that pay `$1` pe
 | Prediction Markets & Fallback Pricing | Jupiter Prediction Markets & Jupiter Price API V3 |
 | RPC & Primary Token Valuation | Helius Developer RPC / DAS (`getAssetBatch`), OrbitFlare fallback |
 | Wallets & Mobile Relay | Phantom, Solflare, Wallet Standard, Upstash Redis |
-| Hosting & Testing | Vercel, Vitest (94+ unit tests), Playwright E2E |
+| Hosting & Testing | Vercel, Vitest (113 unit & adversarial tests), Playwright E2E |
 
 ## Local Setup & Verification
 
